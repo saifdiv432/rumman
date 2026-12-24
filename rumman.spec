@@ -1,5 +1,5 @@
 Name:           rumman
-Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
+Version:        %{?pkg_version}%{!?pkg_version:1.1.0}
 Release:        1
 Summary:        Rumman (رُمّان) — Drag. Drop. Done. File Converter & Compressor
 License:        GPL-3.0-or-later
@@ -18,6 +18,10 @@ Recommends:     (ffmpeg or ffmpeg-free)
 Recommends:     p7zip
 Recommends:     poppler-utils
 Recommends:     ImageMagick
+Recommends:     ghostscript
+Recommends:     qpdf
+Recommends:     pngquant
+Recommends:     pandoc
 
 %description
 Rumman (رُمّان) is a drag-and-drop file converter and compressor built with
@@ -73,5 +77,11 @@ fi
 %{_datadir}/gnome-shell/extensions/rumman-helper@rumman.app/
 
 %changelog
+* Thu Dec 24 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.1.0-1
+- Upgrade core to Rumman 0.6.1 (built-in Office/ODF/EPUB/HTML text & CSV extraction, same-format embedded image compression, 15s tool recheck, PeekCircle & DragWatcher improvements)
+- Add automatic Flatpak LibreOffice (org.libreoffice.LibreOffice) detection and conversion support
+- Guard ZIP timestamps before 1980 in package_compress, migrate unix signals to GLibUnix.signal_add, and detect system RPM paths in --diagnose
+- Recommend qpdf, pngquant, ghostscript, and pandoc for complete PDF, PNG, and Markdown support
+
 * Sun Nov 29 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.0.0-1
 - Initial standalone RPM release (v1.0.0) with split rumman and rumman-gnome-helper packages

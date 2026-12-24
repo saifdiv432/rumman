@@ -54,6 +54,14 @@ import traceback
 import urllib.parse
 import ctypes
 import ctypes.util
+import io
+import csv
+import zlib
+import codecs
+import datetime
+import posixpath
+import html.parser
+import xml.etree.ElementTree as ET
 
 # ---- the edge strip needs the small library gtk4-layer-shell (KDE, Sway, Hyprland ... have the protocol; GNOME does not).
 #      It must be loaded BEFORE GTK pulls in libwayland-client, so this happens here, before the GTK import below.
@@ -130,7 +138,7 @@ except (ImportError, ValueError):
 APP_ID = "io.github.Rumman"                # placeholder id: change once the project has a real home
 APP_NAME = "Rumman"
 APP_NAME_AR = "رُمّان"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.1"
 APP_PATH = "/" + APP_ID.replace(".", "/")
 SHELL_BUS_NAME = APP_ID + ".Shell"         # owned by the GNOME helper extension
 SHELL_BUS_PATH = APP_PATH + "/Shell"
@@ -238,6 +246,7 @@ STRINGS["ar"] = {
     "wheel_cancelled": "أُلغي",
     "no_options": "لا توجد خيارات لهذا النوع من الملفات",
     "no_options_install": "لا توجد خيارات الآن — ثبّت {0} لتفعيلها",
+    "more_options_install": "للمزيد: ثبّت {0}",
     "drop_nothing": "لم أتمكن من قراءة ملفات محلية من هذا الإفلات",
     "file_missing": "لم أجد هذا الملف على الجهاز",
     "n_items": ["فارغ", "عنصر واحد", "عنصران", "{0} عناصر", "{0} عنصرًا", "{0} عنصر"],
@@ -296,11 +305,18 @@ STRINGS["ar"] = {
     "st_ask_sub": "اختر الضغط والأدوات قبل التنفيذ. عند الإيقاف يُنفَّذ التحويل فورًا بالإعدادات الافتراضية.",
     "st_lang": "اللغة", "lang_auto": "تلقائي (لغة النظام)",
     # the edge strip (desktops that can show a strip on the screen edge: KDE, Sway, Hyprland, ...)
-    "st_how_2_edge": "اسحبه إلى الشريط الرفيع على حافة الشاشة وأبقِه هناك لحظة، فتنفتح العجلة.",
+    "st_how_2_edge": "ابدأ سحب ملف: تنبثق دائرة فيها علامة + من الشريط على حافة الشاشة. أبقِ الملف فوق الدائرة فتنفتح العجلة.",
+    "st_how_2_edge_strip": "اسحبه إلى الشريط الرفيع على حافة الشاشة وأبقِه هناك لحظة، فتنفتح العجلة.",
     "st_mode_edge": "شريط الحافة جاهز. اسحب ملفًا إلى الشريط الرفيع على حافة الشاشة {0} وأبقِه هناك لحظة.",
     "st_mode_edge_missing": "هذه البيئة تستطيع إظهار شريط الحافة، لكن المكتبة الصغيرة «gtk4-layer-shell» غير مثبتة. ثبّتها بالأمر: {0} — ثم افتح رُمّان من جديد.",
     "st_mode_edge_missing_generic": "هذه البيئة تستطيع إظهار شريط الحافة، لكن المكتبة الصغيرة «gtk4-layer-shell» غير مثبتة. ثبّت الحزمة «gtk4-layer-shell» من مستودعات توزيعتك، ثم افتح رُمّان من جديد.",
     "st_mode_edge_nosupport": "هذه البيئة لا تقدّم بروتوكول layer-shell، فلا يمكن إظهار شريط الحافة. جرّب زر الصورة التجريبية، أو الأمر: rumman ملف",
+    "st_mode_edge_dock": "جاهز. بمجرد أن تبدأ سحب أي ملف يتحول الشريط الرفيع على حافة الشاشة ({0}) إلى دائرة فيها علامة +. أبقِ الملف فوقها فتنفتح العجلة.",
+    "st_mode_edge_odd": "أُنشئ الشريط على حافة الشاشة ({0}) لكن سطح المكتب لم يضعه كما هو متوقع. التفاصيل التقنية أدناه تبيّن ما الذي يختلف.",
+    "st_detect_off": "لا تستطيع الدائرة أن تنبثق وحدها على هذا النظام (راجع التفاصيل التقنية)، فأبقِ الملف فوق الشريط لحظة بدلًا من ذلك.",
+    "st_global": "الدائرة عند أي سحب لملف",
+    "st_global_sub": "ينبثق الشريط دائرةً بمجرد أن تبدأ سحب أي ملف، ولو كان بعيدًا عنه.",
+    "st_details": "تفاصيل تقنية (للدعم)",
     "st_edge": "موضع شريط الحافة",
     "st_edge_sub": "أي حافة من الشاشة يوضع عليها الشريط الرفيع.",
     "edge_right": "اليمنى",
@@ -343,7 +359,7 @@ STRINGS["ar"] = {
     'se_lvl_img': 'الصور',
     'se_lvl_aud': 'الصوت',
     'se_lvl_vid': 'الفيديو',
-    'se_lvl_pdf': 'PDF',
+    'se_lvl_pdf': 'المستندات',
     'se_lvl_auto': 'تلقائي',
     'se_h_tools': 'الأدوات: الاختيارات الابتدائية',
     'o_trim': 'قصّ الصمت من الطرفين',
@@ -395,6 +411,7 @@ STRINGS["en"] = {
     "wheel_cancelled": "Cancelled",
     "no_options": "No options for this kind of file",
     "no_options_install": "No options available — install {0} to enable them",
+    "more_options_install": "More: install {0}",
     "drop_nothing": "Couldn't read any local files from this drop",
     "file_missing": "That file could not be found on this computer",
     "n_items": ["{0} item", "{0} items"],
@@ -453,11 +470,18 @@ STRINGS["en"] = {
     "st_ask_sub": "Choose compression and tools before running. When off, a drop converts at once with the default choices.",
     "st_lang": "Language", "lang_auto": "Automatic (system language)",
     # the edge strip (desktops that can show a strip on the screen edge: KDE, Sway, Hyprland, ...)
-    "st_how_2_edge": "Drag it to the thin strip on the edge of the screen and hold it there for a moment: the wheel opens.",
+    "st_how_2_edge": "Start dragging a file: a circle with a + comes out of the strip on the screen edge. Hold the file over the circle and the wheel opens.",
+    "st_how_2_edge_strip": "Drag it to the thin strip on the edge of the screen and hold it there for a moment: the wheel opens.",
     "st_mode_edge": "Edge strip is ready. Drag a file to the thin strip on the screen edge ({0}) and hold it there for a moment.",
     "st_mode_edge_missing": "This desktop can show the edge strip, but the small library “gtk4-layer-shell” is missing. Install it with: {0} — then open Rumman again.",
     "st_mode_edge_missing_generic": "This desktop can show the edge strip, but the small library “gtk4-layer-shell” is missing. Install the package “gtk4-layer-shell” from your distribution, then open Rumman again.",
     "st_mode_edge_nosupport": "This desktop does not offer the layer-shell protocol, so the edge strip cannot be shown. Try the demo button, or run: rumman FILE",
+    "st_mode_edge_dock": "Ready. As soon as you start dragging a file, the thin strip on the screen edge ({0}) turns into a circle with a +. Hold the file over it and the wheel opens.",
+    "st_mode_edge_odd": "The strip on the screen edge ({0}) was created, but the desktop did not place it as expected. The technical details below say what is different.",
+    "st_detect_off": "The circle cannot come out by itself on this system (see the technical details), so hold the file on the strip for a moment instead.",
+    "st_global": "Circle on any file drag",
+    "st_global_sub": "The strip pops out into a circle as soon as you start dragging any file.",
+    "st_details": "Technical details (for support)",
     "st_edge": "Edge strip position",
     "st_edge_sub": "Which edge of the screen holds the thin strip.",
     "edge_right": "Right",
@@ -500,7 +524,7 @@ STRINGS["en"] = {
     'se_lvl_img': 'Images',
     'se_lvl_aud': 'Audio',
     'se_lvl_vid': 'Video',
-    'se_lvl_pdf': 'PDF',
+    'se_lvl_pdf': 'Documents',
     'se_lvl_auto': 'Automatic',
     'se_h_tools': 'Tools: starting choices',
     'o_trim': 'Trim silence at the ends',
@@ -552,6 +576,7 @@ STRINGS["tr"] = {
     "wheel_cancelled": "İptal edildi",
     "no_options": "Bu dosya türü için seçenek yok",
     "no_options_install": "Şu an seçenek yok — etkinleştirmek için {0} kurun",
+    "more_options_install": "Daha fazlası için {0} kurun",
     "drop_nothing": "Bu bırakmadan yerel dosya okunamadı",
     "file_missing": "Bu dosya bilgisayarda bulunamadı",
     "n_items": ["{0} öğe", "{0} öğe"],
@@ -610,11 +635,18 @@ STRINGS["tr"] = {
     "st_ask_sub": "Çalıştırmadan önce sıkıştırma ve araçları seçin. Kapalıyken dönüştürme varsayılan seçimlerle hemen yapılır.",
     "st_lang": "Dil", "lang_auto": "Otomatik (sistem dili)",
     # the edge strip (desktops that can show a strip on the screen edge: KDE, Sway, Hyprland, ...)
-    "st_how_2_edge": "Dosyayı ekranın kenarındaki ince şeride sürükleyin ve orada kısa bir an bekletin: tekerlek açılır.",
+    "st_how_2_edge": "Bir dosyayı sürüklemeye başlayın: ekranın kenarındaki şeritten + işaretli bir daire çıkar. Dosyayı dairenin üstünde tutun, tekerlek açılır.",
+    "st_how_2_edge_strip": "Dosyayı ekranın kenarındaki ince şeride sürükleyin ve orada kısa bir an bekletin: tekerlek açılır.",
     "st_mode_edge": "Kenar şeridi hazır. Bir dosyayı ekranın kenarındaki ince şeride ({0}) sürükleyin ve orada kısa bir an bekletin.",
     "st_mode_edge_missing": "Bu masaüstü kenar şeridini gösterebilir, ancak “gtk4-layer-shell” adlı küçük kitaplık kurulu değil. Şu komutla kurun: {0} — sonra Rumman'ı yeniden açın.",
     "st_mode_edge_missing_generic": "Bu masaüstü kenar şeridini gösterebilir, ancak “gtk4-layer-shell” adlı küçük kitaplık kurulu değil. Dağıtımınızdan “gtk4-layer-shell” paketini kurun, sonra Rumman'ı yeniden açın.",
     "st_mode_edge_nosupport": "Bu masaüstü layer-shell protokolünü sunmuyor, bu yüzden kenar şeridi gösterilemez. Demo düğmesini deneyin ya da şunu çalıştırın: rumman DOSYA",
+    "st_mode_edge_dock": "Hazır. Bir dosyayı sürüklemeye başlar başlamaz ekranın kenarındaki ince şerit ({0}) + işaretli bir daireye dönüşür. Dosyayı üstünde tutun, tekerlek açılır.",
+    "st_mode_edge_odd": "Ekranın kenarındaki şerit ({0}) oluşturuldu ama masaüstü onu beklenen yere koymadı. Aşağıdaki teknik ayrıntılar neyin farklı olduğunu gösterir.",
+    "st_detect_off": "Daire bu sistemde kendiliğinden çıkamıyor (teknik ayrıntılara bakın); onun yerine dosyayı şeridin üstünde kısa bir an bekletin.",
+    "st_global": "Her dosya sürüklemesinde daire",
+    "st_global_sub": "Herhangi bir dosyayı sürüklemeye başlar başlamaz şerit daire olarak çıkar.",
+    "st_details": "Teknik ayrıntılar (destek için)",
     "st_edge": "Kenar şeridinin yeri",
     "st_edge_sub": "İnce şeridin ekranın hangi kenarında duracağı.",
     "edge_right": "Sağ",
@@ -657,7 +689,7 @@ STRINGS["tr"] = {
     'se_lvl_img': 'Resimler',
     'se_lvl_aud': 'Ses',
     'se_lvl_vid': 'Video',
-    'se_lvl_pdf': 'PDF',
+    'se_lvl_pdf': 'Belgeler',
     'se_lvl_auto': 'Otomatik',
     'se_h_tools': 'Araçlar: başlangıç seçimleri',
     'o_trim': 'Baştaki ve sondaki sessizliği kes',
@@ -709,6 +741,7 @@ STRINGS["es"] = {
     "wheel_cancelled": "Cancelado",
     "no_options": "No hay opciones para este tipo de archivo",
     "no_options_install": "No hay opciones ahora — instala {0} para activarlas",
+    "more_options_install": "Más: instala {0}",
     "drop_nothing": "No pude leer archivos locales de este arrastre",
     "file_missing": "No se encontró ese archivo en este equipo",
     "n_items": ["{0} elemento", "{0} elementos"],
@@ -767,11 +800,18 @@ STRINGS["es"] = {
     "st_ask_sub": "Elige compresión y herramientas antes de ejecutar. Si se desactiva, la conversión se hace al instante con los valores por defecto.",
     "st_lang": "Idioma", "lang_auto": "Automático (idioma del sistema)",
     # the edge strip (desktops that can show a strip on the screen edge: KDE, Sway, Hyprland, ...)
-    "st_how_2_edge": "Arrástralo hasta la franja fina del borde de la pantalla y mantenlo ahí un momento: la rueda se abre.",
+    "st_how_2_edge": "Empieza a arrastrar un archivo: de la franja del borde de la pantalla sale un círculo con un +. Mantén el archivo sobre el círculo y la rueda se abre.",
+    "st_how_2_edge_strip": "Arrástralo hasta la franja fina del borde de la pantalla y mantenlo ahí un momento: la rueda se abre.",
     "st_mode_edge": "La franja del borde está lista. Arrastra un archivo hasta la franja fina del borde de la pantalla ({0}) y mantenlo ahí un momento.",
     "st_mode_edge_missing": "Este escritorio puede mostrar la franja del borde, pero falta la pequeña biblioteca «gtk4-layer-shell». Instálala con: {0} — y vuelve a abrir Rumman.",
     "st_mode_edge_missing_generic": "Este escritorio puede mostrar la franja del borde, pero falta la pequeña biblioteca «gtk4-layer-shell». Instala el paquete «gtk4-layer-shell» de tu distribución y vuelve a abrir Rumman.",
     "st_mode_edge_nosupport": "Este escritorio no ofrece el protocolo layer-shell, así que no se puede mostrar la franja del borde. Prueba el botón de demostración o ejecuta: rumman ARCHIVO",
+    "st_mode_edge_dock": "Listo. En cuanto empieces a arrastrar un archivo, la franja fina del borde de la pantalla ({0}) se convierte en un círculo con un +. Mantén el archivo encima y la rueda se abre.",
+    "st_mode_edge_odd": "La franja del borde de la pantalla ({0}) se creó, pero el escritorio no la colocó como se esperaba. Los detalles técnicos de abajo dicen qué es distinto.",
+    "st_detect_off": "El círculo no puede salir solo en este sistema (mira los detalles técnicos); mantén el archivo un momento sobre la franja en su lugar.",
+    "st_global": "Círculo al arrastrar cualquier archivo",
+    "st_global_sub": "La franja se abre en círculo en cuanto empiezas a arrastrar cualquier archivo.",
+    "st_details": "Detalles técnicos (para soporte)",
     "st_edge": "Posición de la franja",
     "st_edge_sub": "En qué borde de la pantalla se coloca la franja fina.",
     "edge_right": "Derecho",
@@ -814,7 +854,7 @@ STRINGS["es"] = {
     'se_lvl_img': 'Imágenes',
     'se_lvl_aud': 'Audio',
     'se_lvl_vid': 'Vídeo',
-    'se_lvl_pdf': 'PDF',
+    'se_lvl_pdf': 'Documentos',
     'se_lvl_auto': 'Automático',
     'se_h_tools': 'Herramientas: opciones iniciales',
     'o_trim': 'Recortar el silencio de los extremos',
@@ -866,6 +906,7 @@ STRINGS["ru"] = {
     "wheel_cancelled": "Отменено",
     "no_options": "Для этого типа файлов нет вариантов",
     "no_options_install": "Сейчас вариантов нет — установите {0}, чтобы включить их",
+    "more_options_install": "Больше: установите {0}",
     "drop_nothing": "Не удалось получить локальные файлы из этого перетаскивания",
     "file_missing": "Этот файл не найден на компьютере",
     "n_items": ["{0} элемент", "{0} элемента", "{0} элементов"],
@@ -924,11 +965,18 @@ STRINGS["ru"] = {
     "st_ask_sub": "Выберите сжатие и инструменты перед запуском. Если выключить, преобразование выполняется сразу с настройками по умолчанию.",
     "st_lang": "Язык", "lang_auto": "Автоматически (язык системы)",
     # the edge strip (desktops that can show a strip on the screen edge: KDE, Sway, Hyprland, ...)
-    "st_how_2_edge": "Перетащите его на тонкую полосу у края экрана и задержите там на мгновение — колесо откроется.",
+    "st_how_2_edge": "Начните перетаскивать файл: из полосы у края экрана выйдет круг со знаком +. Держите файл над кругом — колесо откроется.",
+    "st_how_2_edge_strip": "Перетащите его на тонкую полосу у края экрана и задержите там на мгновение — колесо откроется.",
     "st_mode_edge": "Полоса у края готова. Перетащите файл на тонкую полосу у края экрана ({0}) и задержите там на мгновение.",
     "st_mode_edge_missing": "Эта среда может показывать полосу у края, но не установлена маленькая библиотека «gtk4-layer-shell». Установите её командой: {0} — и снова откройте Rumman.",
     "st_mode_edge_missing_generic": "Эта среда может показывать полосу у края, но не установлена маленькая библиотека «gtk4-layer-shell». Установите пакет «gtk4-layer-shell» из репозиториев вашего дистрибутива и снова откройте Rumman.",
     "st_mode_edge_nosupport": "Эта среда не поддерживает протокол layer-shell, поэтому полосу у края показать нельзя. Попробуйте кнопку демонстрации или команду: rumman ФАЙЛ",
+    "st_mode_edge_dock": "Готово. Как только вы начнёте перетаскивать файл, тонкая полоса у края экрана ({0}) превратится в круг со знаком +. Держите файл над ним — колесо откроется.",
+    "st_mode_edge_odd": "Полоса у края экрана ({0}) создана, но рабочий стол разместил её не так, как ожидалось. Технические сведения ниже показывают, что отличается.",
+    "st_detect_off": "Круг не может появиться сам в этой системе (см. технические сведения); вместо этого задержите файл на полосе на мгновение.",
+    "st_global": "Круг при любом перетаскивании файла",
+    "st_global_sub": "Полоса выдвигается кругом, как только вы начинаете тащить любой файл.",
+    "st_details": "Технические сведения (для поддержки)",
     "st_edge": "Положение полосы",
     "st_edge_sub": "У какого края экрана находится тонкая полоса.",
     "edge_right": "Правый",
@@ -971,7 +1019,7 @@ STRINGS["ru"] = {
     'se_lvl_img': 'Изображения',
     'se_lvl_aud': 'Аудио',
     'se_lvl_vid': 'Видео',
-    'se_lvl_pdf': 'PDF',
+    'se_lvl_pdf': 'Документы',
     'se_lvl_auto': 'Авто',
     'se_h_tools': 'Инструменты: значения по умолчанию',
     'o_trim': 'Обрезать тишину по краям',
@@ -1157,6 +1205,7 @@ DEFAULT_SETTINGS = {
     "lvl_pdf": "auto",
     "trim_silence": False,   # audio: cut the silence at both ends
     "edge": "right",         # right | left | top | bottom: the edge that holds the strip (desktops without Shift-drag)
+    "global_drag": True,     # the strip pops out into a circle as soon as ANY file drag starts (needs the X compatibility layer)
 }
 
 
@@ -1329,18 +1378,30 @@ def common_base(paths):
 
 
 # -------------------------------------------------------------------- tools --
+TOOL_RECHECK_S = 15.0           # a program that was not found is looked for again after this many seconds
+
+
 class Tools:
-    """Finds external programs once (ffmpeg, 7z, ...) and knows what they can do."""
+    """Finds external programs and knows what they can do.  A program that is there is remembered; one that is not there
+    is looked for again after a short while, so that installing it (LibreOffice, ffmpeg ...) takes effect without
+    restarting the background service."""
     _found = {}
+    _retry_at = {}
     _encoders = None
     _magick_formats = None
     _lock = threading.Lock()
 
     @classmethod
     def find(cls, *names):
-        if names not in cls._found:
-            cls._found[names] = next((p for p in (shutil.which(n) for n in names) if p), None)
-        return cls._found[names]
+        if names in cls._found:
+            hit = cls._found[names]
+            if hit or time.monotonic() < cls._retry_at.get(names, 0.0):
+                return hit
+        hit = next((p for p in (shutil.which(n) for n in names) if p), None)
+        cls._found[names] = hit
+        if not hit:
+            cls._retry_at[names] = time.monotonic() + TOOL_RECHECK_S
+        return hit
 
     @classmethod
     def ffmpeg(cls):
@@ -1363,8 +1424,36 @@ class Tools:
         return cls.find("7zz", "7z", "7za", "7zr")
 
     @classmethod
+    def _flatpak_app_installed(cls, app_id):
+        key = ("flatpak", app_id)
+        if key in cls._found:
+            hit = cls._found[key]
+            if hit or time.monotonic() < cls._retry_at.get(key, 0.0):
+                return hit
+        fp = shutil.which("flatpak")
+        hit = None
+        if fp:
+            try:
+                r = subprocess.run(
+                    [fp, "info", "--", app_id],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
+                if r.returncode == 0:
+                    hit = "flatpak:" + app_id
+            except Exception:
+                hit = None
+        cls._found[key] = hit
+        if not hit:
+            cls._retry_at[key] = time.monotonic() + TOOL_RECHECK_S
+        return hit
+
+    @classmethod
     def soffice(cls):
-        return cls.find("soffice", "libreoffice")
+        return cls.find("soffice", "libreoffice") or cls._flatpak_app_installed("org.libreoffice.LibreOffice")
 
     @classmethod
     def pandoc(cls):
@@ -1376,6 +1465,8 @@ class Tools:
             if cls._encoders is None:
                 names = set()
                 ff = cls.ffmpeg()
+                if not ff:
+                    return names                  # not installed (yet): do not remember "no encoders" for good
                 if ff:
                     try:
                         out = subprocess.run([ff, "-hide_banner", "-encoders"], capture_output=True,
@@ -1399,6 +1490,8 @@ class Tools:
             if cls._magick_formats is None:
                 fm = {}
                 im = cls.magick()
+                if not im:
+                    return fm                     # not installed (yet): do not remember "no formats" for good
                 if im:
                     try:
                         out = subprocess.run([im, "-list", "format"], capture_output=True, text=True,
@@ -2910,9 +3003,9 @@ def archive_repack(job, src, fmt, level=6):
 #  [6] PDF, documents, text, subtitles
 # ============================================================================
 PDF_EXTS = {"pdf"}
-WRITER_EXTS = {"doc", "docx", "odt", "rtf", "html", "htm", "epub"}
-CALC_EXTS = {"xls", "xlsx", "ods"}
-IMPRESS_EXTS = {"ppt", "pptx", "odp"}
+WRITER_EXTS = {"doc", "docx", "docm", "dotx", "odt", "rtf", "html", "htm", "xhtml", "epub"}
+CALC_EXTS = {"xls", "xlsx", "xlsm", "xltx", "ods"}
+IMPRESS_EXTS = {"ppt", "pptx", "pptm", "ppsx", "potx", "odp"}
 TEXT_EXTS = {"txt", "md", "markdown", "rst", "log"}
 SUB_EXTS = {"srt", "vtt"}
 DOC_EXTS = WRITER_EXTS | CALC_EXTS | IMPRESS_EXTS
@@ -2933,15 +3026,22 @@ def read_text(path):
 
 
 def doc_backend(sext, fmt):
+    """Which program does this conversion: 'builtin' (Rumman itself, text -> PDF), 'pandoc', 'office' (LibreOffice) or
+    'extract' (Rumman itself: the text of a Word / Excel / PowerPoint / HTML file, no other program needed); None when
+    nothing installed can do it."""
     pd, lo = Tools.pandoc(), Tools.soffice()
     if sext in TEXT_EXTS and fmt == "PDF":
         return "builtin"
     if sext in ("md", "markdown", "rst") and pd and fmt in ("DOCX", "ODT", "HTML"):
         return "pandoc"
+    if sext in IMPRESS_EXTS and fmt == "TXT":                         # LibreOffice cannot save slides as text
+        return "extract" if extract_supported(sext, fmt) else None
     if lo and fmt in _OFFICE_FILTER:
         return "office"
-    if pd and sext in ("docx", "odt", "html", "htm", "epub", "txt", "log") and fmt in ("TXT", "MD", "HTML", "DOCX", "ODT"):
+    if pd and sext in ("docx", "odt", "html", "htm", "xhtml", "epub", "txt", "log") and fmt in ("TXT", "MD", "HTML", "DOCX", "ODT"):
         return "pandoc"
+    if extract_supported(sext, fmt):
+        return "extract"
     return None
 
 
@@ -2949,12 +3049,12 @@ def doc_target_formats(sext):
     if sext in CALC_EXTS:
         cands = ["PDF", "XLSX", "ODS", "CSV"]
     elif sext in IMPRESS_EXTS:
-        cands = ["PDF", "PPTX", "ODP"]
+        cands = ["PDF", "PPTX", "ODP", "TXT"]
     elif sext in TEXT_EXTS:
         cands = ["PDF", "DOCX", "ODT", "HTML"]
     else:
         cands = ["PDF", "DOCX", "ODT", "TXT", "HTML", "MD"]
-    same = {"htm": "HTML", "markdown": "MD"}.get(sext, sext.upper())
+    same = {"htm": "HTML", "xhtml": "HTML", "markdown": "MD"}.get(sext, sext.upper())
     return [f for f in cands if f != same and doc_backend(sext, f)]
 
 
@@ -2967,13 +3067,34 @@ def office_convert(job, src, fmt):
     ext = fmt.lower()
     work = job.new_tmp(odir, "")
     os.makedirs(work)
-    prof = tempfile.mkdtemp(prefix="rumman-lo-")
+    is_flatpak = isinstance(so, str) and so.startswith("flatpak:")
+    if is_flatpak:
+        prof = os.path.join(work, ".lo-profile")
+        os.makedirs(prof, exist_ok=True)
+    else:
+        prof = tempfile.mkdtemp(prefix="rumman-lo-")
     job.report(None)
     try:
-        argv = [so, "-env:UserInstallation=file://" + prof, "--headless", "--norestore"]
-        if sext in ("html", "htm"):
+        if is_flatpak:
+            app_id = so.split(":", 1)[1]
+            abs_src = os.path.abspath(src)
+            abs_src_dir = os.path.dirname(abs_src)
+            abs_odir = os.path.abspath(odir)
+            argv = [shutil.which("flatpak") or "flatpak", "run"]
+            if os.path.realpath(abs_src_dir) != os.path.realpath(abs_odir):
+                argv.append("--filesystem=" + abs_src_dir + ":ro")
+            argv += [
+                "--filesystem=" + abs_odir + ":rw",
+                app_id,
+                "-env:UserInstallation=file://" + prof,
+                "--headless",
+                "--norestore",
+            ]
+        else:
+            argv = [so, "-env:UserInstallation=file://" + prof, "--headless", "--norestore"]
+        if sext in HTML_EXTS:
             argv.append("--infilter=HTML (StarWriter)")
-        argv += ["--convert-to", _OFFICE_FILTER[fmt], "--outdir", work, src]
+        argv += ["--convert-to", _OFFICE_FILTER[fmt], "--outdir", work, os.path.abspath(src)]
         run_cmd(job, argv)
     finally:
         shutil.rmtree(prof, ignore_errors=True)
@@ -3059,7 +3180,1091 @@ def doc_convert(job, src, fmt):
         return pandoc_convert(job, src, fmt)
     if be == "office":
         return office_convert(job, src, fmt)
+    if be == "extract":
+        return office_extract(job, src, fmt)
     raise ConvError(tr("err_no_encoder", fmt))
+
+
+
+# ------------------------------------------ Word / Excel / PowerPoint / HTML files --
+#  These files are zip packages or plain HTML.  Rumman can do two useful things with them by itself, so that the wheel is
+#  never empty on a computer without LibreOffice: make the pictures inside smaller ("same format"), and take the text out.
+OOXML_WORD = {"docx", "docm", "dotx"}
+OOXML_SHEET = {"xlsx", "xlsm", "xltx"}
+OOXML_SLIDES = {"pptx", "pptm", "ppsx", "potx"}
+HTML_EXTS = {"html", "htm", "xhtml"}
+PACKAGE_EXTS = OOXML_WORD | OOXML_SHEET | OOXML_SLIDES | {"odt", "ods", "odp", "epub"}     # zip files that hold pictures
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+_M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_X = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+_OT = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+_OSTY = "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}"
+_OO = "{urn:oasis:names:tc:opendocument:xmlns:office:1.0}"
+_OB = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+_OD = "{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}"
+_OP = "{urn:oasis:names:tc:opendocument:xmlns:presentation:1.0}"
+
+_MAX_PART = 400 * 1024 * 1024          # a part of a document that is bigger than this once unpacked is not read at all
+_BULLET = "• "
+
+
+def package_kind(sext):
+    """What text Rumman can take out of this kind of file itself: word | sheet | slides | html, or None."""
+    if sext in OOXML_WORD or sext == "odt":
+        return "word"
+    if sext in OOXML_SHEET or sext == "ods":
+        return "sheet"
+    if sext in OOXML_SLIDES or sext == "odp":
+        return "slides"
+    if sext in HTML_EXTS:
+        return "html"
+    return None
+
+
+def extract_supported(sext, fmt):
+    kind = package_kind(sext)
+    return (fmt == "TXT" and kind in ("word", "slides", "html")) or (fmt == "CSV" and kind == "sheet")
+
+
+def _int(v, default=1):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+# what a damaged, cut or locked package can raise while it is read (a real disk problem is not in the list: it is shown as it is)
+_DAMAGED = (ET.ParseError, ValueError, KeyError, AttributeError, RuntimeError, NotImplementedError, EOFError, zlib.error,
+            zipfile.BadZipFile)
+
+
+def _open_package(path):
+    try:
+        return zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError, NotImplementedError):
+        raise ConvError(tr("err_decode", os.path.basename(path)))
+
+
+def _part(zf, name):
+    """A file inside the package, opened for reading; None when it is not there.  A part that declares entities is
+    refused: nothing that Office writes needs them, and they are how an XML bomb is made."""
+    try:
+        info = zf.getinfo(name)
+    except KeyError:
+        return None
+    if info.file_size > _MAX_PART:
+        raise ValueError("part too big: " + name)
+    with zf.open(info) as f:
+        if b"<!ENTITY" in f.read(8192):
+            raise ValueError("entities in " + name)
+    return zf.open(info)
+
+
+def _xml_tree(zf, name):
+    f = _part(zf, name)
+    if f is None:
+        return None
+    with f:
+        return ET.parse(f).getroot()
+
+
+def _rel_target(base, target):
+    if target.startswith("/"):
+        return target.lstrip("/")
+    return posixpath.normpath(posixpath.join(base, target))
+
+
+def _rels(zf, part):
+    """{Id: (Type, part name)} from the relationships file that belongs to a part."""
+    d, n = posixpath.split(part)
+    root = _xml_tree(zf, posixpath.join(d, "_rels", n + ".rels"))
+    out = {}
+    if root is not None:
+        for rel in root.findall(_REL + "Relationship"):
+            if rel.get("TargetMode") == "External":
+                continue
+            out[rel.get("Id")] = (rel.get("Type") or "", _rel_target(d, rel.get("Target") or ""))
+    return out
+
+
+def _tidy_lines(lines):
+    """Trailing spaces off, runs of blank lines folded into one, none at the start or the end."""
+    out = []
+    for ln in lines:
+        ln = ln.rstrip()
+        if not ln and (not out or not out[-1]):
+            continue
+        out.append(ln)
+    while out and not out[-1]:
+        out.pop()
+    return out
+
+
+# ---- Word (docx) -------------------------------------------------------------------------------------------------
+_WORD_SKIP = {_W + "pPr", _W + "rPr", _W + "del", _W + "instrText", _W + "delText", _W + "sectPr", _MC + "Fallback"}
+
+
+def _docx_list_styles(zf):
+    """The ids of the paragraph styles that are lists: Word's own "List Bullet" and the like keep the numbering in the style,
+    not in the paragraph."""
+    root = _xml_tree(zf, "word/styles.xml")
+    if root is None:
+        return frozenset()
+    based, numbered = {}, {}
+    for st in root.iter(_W + "style"):
+        sid = st.get(_W + "styleId")
+        if not sid:
+            continue
+        b = st.find(_W + "basedOn")
+        if b is not None:
+            based[sid] = b.get(_W + "val")
+        nid = st.find(_W + "pPr/" + _W + "numPr/" + _W + "numId")
+        if nid is not None:
+            numbered[sid] = nid.get(_W + "val") not in (None, "0", "")
+    out = set()
+    for sid in set(based) | set(numbered):
+        cur, seen = sid, set()
+        while cur and cur not in seen:                        # a style that is based on a list style is one too
+            if cur in numbered:
+                if numbered[cur]:
+                    out.add(sid)
+                break
+            seen.add(cur)
+            cur = based.get(cur)
+    return frozenset(out)
+
+
+def _docx_inline(el, out, ls=frozenset()):
+    """The characters of a paragraph in reading order: text, tabs, line breaks; text boxes on lines of their own."""
+    for ch in el:
+        t = ch.tag
+        if t == _W + "t" or t == _M + "t":
+            out.append(ch.text or "")
+        elif t == _W + "tab":
+            out.append("\t")
+        elif t == _W + "br" or t == _W + "cr":
+            out.append("\n")
+        elif t == _W + "noBreakHyphen":
+            out.append("-")
+        elif t in _WORD_SKIP:
+            continue
+        elif t == _W + "txbxContent":
+            inner = []
+            _docx_blocks(ch, inner, ls)
+            if inner:
+                out.append("\n" + "\n".join(inner) + "\n")
+        else:
+            _docx_inline(ch, out, ls)
+
+
+def _docx_list_level(p, ls):
+    """None when the paragraph is not a list item, otherwise how deep it sits (0 = the first level)."""
+    ppr = p.find(_W + "pPr")
+    if ppr is None:
+        return None
+    style = ppr.find(_W + "pStyle")
+    in_style = style is not None and style.get(_W + "val") in ls
+    num = ppr.find(_W + "numPr")
+    if num is None:
+        return 0 if in_style else None
+    nid = num.find(_W + "numId")
+    if nid is not None and nid.get(_W + "val") in (None, "0", ""):         # numbering switched off for this paragraph
+        return None
+    if nid is None and not in_style:
+        return None
+    lv = num.find(_W + "ilvl")
+    return max(0, min(_int(lv.get(_W + "val"), 0) if lv is not None else 0, 8))
+
+
+def _docx_blocks(container, lines, ls=frozenset()):
+    for ch in container:
+        t = ch.tag
+        if t == _W + "p":
+            buf = []
+            _docx_inline(ch, buf, ls)
+            txt = "".join(buf)
+            level = _docx_list_level(ch, ls) if txt.strip() else None
+            if level is not None:
+                txt = "    " * level + _BULLET + txt
+            lines.extend(txt.split("\n"))
+        elif t == _W + "tbl":
+            for row in ch.findall(_W + "tr"):
+                cells = []
+                for cell in row.findall(_W + "tc"):
+                    sub = []
+                    _docx_blocks(cell, sub, ls)
+                    cells.append(" ".join(s.strip() for s in sub if s.strip()))
+                lines.append("\t".join(cells).rstrip("\t"))
+            lines.append("")
+        elif t == _W + "sdt":
+            content = ch.find(_W + "sdtContent")
+            if content is not None:
+                _docx_blocks(content, lines, ls)
+
+
+def _docx_text(zf):
+    root = _xml_tree(zf, "word/document.xml")
+    if root is None:
+        raise ValueError("no word/document.xml")
+    body = root.find(_W + "body")
+    lines = []
+    if body is not None:
+        _docx_blocks(body, lines, _docx_list_styles(zf))
+    return lines
+
+
+# ---- OpenDocument text and slides (odt, odp) -----------------------------------------------------------------------
+_ODF_SKIP = {_OT + "tracked-changes", _OO + "forms", _OO + "scripts", _OO + "font-face-decls", _OO + "automatic-styles",
+             _OO + "styles", _OD + "image"}
+_ODF_NOTE = {_OT + "note", _OO + "annotation", _OO + "annotation-end", _OT + "bookmark", _OT + "bookmark-start",
+             _OT + "bookmark-end"}
+_ODF_PLACEHOLDERS = {"page-number", "footer", "date-time", "header"}       # slide number, footer, date: not the slide's content
+
+
+def _odf_inline(el, out):
+    if el.text:
+        out.append(el.text)
+    for ch in el:
+        t = ch.tag
+        if t == _OT + "s":
+            out.append(" " * max(1, min(_int(ch.get(_OT + "c"), 1), 500)))
+        elif t == _OT + "tab":
+            out.append("\t")
+        elif t == _OT + "line-break":
+            out.append("\n")
+        elif t in _ODF_NOTE:
+            pass
+        elif t == _OD + "frame":
+            inner = []
+            if ch.get(_OP + "class") not in _ODF_PLACEHOLDERS:
+                _odf_blocks(ch, inner)
+            if inner:
+                out.append("\n" + "\n".join(inner) + "\n")
+        else:
+            _odf_inline(ch, out)
+        if ch.tail:
+            out.append(ch.tail)
+
+
+def _odf_rows(tbl):
+    for ch in tbl:
+        if ch.tag == _OB + "table-row":
+            yield ch
+        elif ch.tag in (_OB + "table-header-rows", _OB + "table-row-group", _OB + "table-rows"):
+            yield from _odf_rows(ch)
+
+
+def _odf_list(lst, lines, skip, depth):
+    """The items of a list, each with a bullet in front of its first line; a list inside an item is pushed in."""
+    for item in lst:
+        if item.tag not in (_OT + "list-item", _OT + "list-header"):
+            continue
+        marked = item.tag == _OT + "list-header"              # the heading of a list has no bullet
+        for part in item:
+            if part.tag == _OT + "p" or part.tag == _OT + "h":
+                buf = []
+                _odf_inline(part, buf)
+                pieces = "".join(buf).split("\n")
+                if not marked and any(s.strip() for s in pieces):
+                    pieces[0] = "    " * depth + _BULLET + pieces[0]
+                    marked = True
+                lines.extend(pieces)
+            elif part.tag == _OT + "list":
+                _odf_list(part, lines, skip, depth + 1)
+            else:
+                _odf_blocks([part], lines, skip)
+
+
+def _odf_blocks(container, lines, skip=()):
+    for ch in container:
+        t = ch.tag
+        if t == _OT + "p" or t == _OT + "h":
+            buf = []
+            _odf_inline(ch, buf)
+            lines.extend("".join(buf).split("\n"))
+        elif t == _OT + "list":
+            _odf_list(ch, lines, skip, 0)
+        elif ch.get(_OP + "class") in _ODF_PLACEHOLDERS:
+            continue
+        elif t == _OB + "table":
+            for row in _odf_rows(ch):
+                cells = []
+                for cell in row:
+                    if cell.tag not in (_OB + "table-cell", _OB + "covered-table-cell"):
+                        continue
+                    sub = []
+                    _odf_blocks(cell, sub, skip)
+                    text = " ".join(s.strip() for s in sub if s.strip())
+                    cells.extend([text] * max(1, min(_int(cell.get(_OB + "number-columns-repeated"), 1), 30)))
+                lines.append("\t".join(cells).rstrip("\t"))
+            lines.append("")
+        elif t in _ODF_SKIP or t in skip:
+            continue
+        else:
+            _odf_blocks(ch, lines, skip)
+
+
+def _odt_text(zf):
+    root = _xml_tree(zf, "content.xml")
+    if root is None:
+        raise ValueError("no content.xml")
+    body = root.find(_OO + "body")
+    text = body.find(_OO + "text") if body is not None else None
+    lines = []
+    if text is not None:
+        _odf_blocks(text, lines)
+    return lines
+
+
+def _odp_text(zf):
+    root = _xml_tree(zf, "content.xml")
+    if root is None:
+        raise ValueError("no content.xml")
+    body = root.find(_OO + "body")
+    pres = body.find(_OO + "presentation") if body is not None else None
+    lines = []
+    for n, page in enumerate(pres.findall(_OD + "page") if pres is not None else [], 1):
+        lines.append("== %d ==" % n)
+        _odf_blocks(page, lines, skip=(_OP + "notes",))
+        notes = page.find(_OP + "notes")
+        if notes is not None:
+            note = []
+            _odf_blocks(notes, note)
+            note = [s for s in note if s.strip()]
+            if note:
+                while lines and not lines[-1].strip():
+                    lines.pop()
+                lines.append("-- notes --")
+                lines.extend(note)
+        lines.append("")
+    return lines
+
+
+# ---- PowerPoint (pptx) ---------------------------------------------------------------------------------------------
+_PH_SKIP = {"sldNum", "dt", "ftr", "hdr"}
+
+
+def _a_paragraphs(txbody):
+    for p in txbody.findall(_A + "p"):
+        parts = []
+        for ch in p:
+            if ch.tag == _A + "r" or ch.tag == _A + "fld":
+                t = ch.find(_A + "t")
+                if t is not None and t.text:
+                    parts.append(t.text)
+            elif ch.tag == _A + "br":
+                parts.append("\n")
+        text = "".join(parts)
+        ppr = p.find(_A + "pPr")
+        level = _int(ppr.get("lvl"), 0) if ppr is not None else 0       # a point under a point is pushed in
+        yield ("    " * max(0, min(level, 8)) + text) if (text.strip() and level > 0) else text
+
+
+def _slide_shapes(tree, lines):
+    for sh in tree:
+        t = sh.tag
+        if t == _P + "sp":
+            ph = sh.find(_P + "nvSpPr/" + _P + "nvPr/" + _P + "ph")
+            if ph is not None and ph.get("type") in _PH_SKIP:
+                continue
+            tb = sh.find(_P + "txBody")
+            if tb is not None:
+                for s in _a_paragraphs(tb):
+                    lines.extend(s.split("\n"))
+        elif t == _P + "grpSp":
+            _slide_shapes(sh, lines)
+        elif t == _P + "graphicFrame":
+            for tbl in sh.iter(_A + "tbl"):
+                for row in tbl.findall(_A + "tr"):
+                    cells = []
+                    for tc in row.findall(_A + "tc"):
+                        tb = tc.find(_A + "txBody")
+                        cells.append(" ".join(s.strip() for s in _a_paragraphs(tb) if s.strip()) if tb is not None else "")
+                    lines.append("\t".join(cells).rstrip("\t"))
+
+
+def _slide_lines(zf, part):
+    root = _xml_tree(zf, part)
+    tree = root.find(_P + "cSld/" + _P + "spTree") if root is not None else None
+    lines = []
+    if tree is not None:
+        _slide_shapes(tree, lines)
+    return lines
+
+
+def _pptx_text(zf):
+    names = set(zf.namelist())
+    slides = []
+    pres = _xml_tree(zf, "ppt/presentation.xml")
+    if pres is not None:
+        rels = _rels(zf, "ppt/presentation.xml")
+        for sid in pres.iter(_P + "sldId"):
+            hit = rels.get(sid.get(_R + "id"))
+            if hit and hit[1] in names:
+                slides.append(hit[1])
+    if not slides:                                   # no usable list of slides: the numbers in the file names
+        found = [n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)]
+        slides = sorted(found, key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    if not slides:
+        raise ValueError("no slides")
+    lines = []
+    for i, part in enumerate(slides, 1):
+        lines.append("== %d ==" % i)
+        lines.extend(_slide_lines(zf, part))
+        for rtype, target in _rels(zf, part).values():          # the speaker notes of this slide
+            if rtype.endswith("/notesSlide") and target in names:
+                note = [s for s in _slide_lines(zf, target) if s.strip()]
+                if note:
+                    while lines and not lines[-1].strip():
+                        lines.pop()
+                    lines.append("-- notes --")
+                    lines.extend(note)
+        lines.append("")
+    return lines
+
+
+# ---- HTML ----------------------------------------------------------------------------------------------------------
+class _HtmlText(html.parser.HTMLParser):
+    """The text a person would read on the page: no scripts, styles or head; lists, tables and paragraphs keep their shape."""
+    _BREAK = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "blockquote", "pre", "hr", "dl"}
+    _LINE = {"div", "section", "article", "header", "footer", "nav", "main", "aside", "form", "fieldset", "figure",
+             "figcaption", "address", "li", "tr", "dt", "dd", "br", "details", "summary", "center", "caption"}
+    _SKIP = {"script", "style", "head", "noscript", "template", "svg", "iframe", "canvas", "object", "select"}
+    _IN_HEAD = {"title", "meta", "link", "script", "style", "base", "noscript", "template"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.lines = []
+        self.cur = []
+        self.raw = False
+        self.skip = []
+        self.pre = 0
+        self.lists = []
+        self.lead = ""                 # the bullet (or number) the next line starts with
+        self.want_blank = False
+        self.cell = 0
+
+    def _flush(self, force=False):
+        text = "".join(self.cur)
+        text = text.rstrip() if self.raw else text.strip()
+        self.cur, self.raw = [], False
+        if text or force:
+            if self.want_blank and self.lines and self.lines[-1] != "":
+                self.lines.append("")
+            self.want_blank = False
+            self.lines.append(self.lead + text if text else "")
+            if text:
+                self.lead = ""
+
+    def handle_starttag(self, tag, attrs):
+        if self.skip:
+            if self.skip[-1] == "head" and tag not in self._IN_HEAD:     # a head that was never closed ends here
+                self.skip.clear()
+            else:
+                if tag in self._SKIP:
+                    self.skip.append(tag)
+                return
+        if tag in self._SKIP:
+            self.skip.append(tag)
+            return
+        if tag in self._BREAK:
+            self._flush()
+            if not (tag == "p" and self.lists):      # a paragraph inside a list item does not push the items apart
+                self.want_blank = True
+        elif tag in self._LINE:
+            self._flush(force=(tag == "br"))
+        if tag in ("ul", "ol"):
+            self._flush()
+            if not self.lists:
+                self.want_blank = True
+            self.lists.append([tag, 0])
+        elif tag == "li":
+            depth = max(0, len(self.lists) - 1)
+            if self.lists and self.lists[-1][0] == "ol":
+                self.lists[-1][1] += 1
+                self.lead = "    " * depth + "%d. " % self.lists[-1][1]
+            else:
+                self.lead = "    " * depth + _BULLET
+        elif tag == "pre":
+            self.pre += 1
+        elif tag == "tr":
+            self.cell = 0
+        elif tag in ("td", "th"):
+            if self.cell:
+                self.cur.append("\t")
+            self.cell += 1
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.pop()
+            return
+        if tag in ("ul", "ol") and self.lists:
+            self._flush()
+            self.lead = ""
+            self.lists.pop()
+            if not self.lists:
+                self.want_blank = True
+        elif tag == "pre" and self.pre:
+            self._flush()
+            self.pre -= 1
+        if tag in self._BREAK:
+            self._flush()
+            if not (tag == "p" and self.lists):
+                self.want_blank = True
+        elif tag in self._LINE and tag != "br":
+            self._flush()
+            if tag == "li":
+                self.lead = ""                       # an empty item leaves no bullet behind for the next line
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.pre:
+            for i, piece in enumerate(data.replace("\r\n", "\n").split("\n")):
+                if i:
+                    self._flush(force=True)
+                self.cur.append(piece)
+                self.raw = True
+            return
+        self.cur.append(re.sub(r"[ \t\r\n\f\v ]+", " ", data))
+
+
+def read_html(path):
+    """The characters of an HTML file: the encoding is taken from the file (mark, <meta>) and guessed when it says nothing."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    tries = []
+    if raw.startswith(b"\xef\xbb\xbf"):
+        tries.append("utf-8-sig")
+    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        tries.append("utf-16")
+    else:
+        m = re.search(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([A-Za-z0-9_\-:.]+)", raw[:8192], re.I)
+        if m:
+            tries.append(m.group(1).decode("ascii", "ignore"))
+    tries += ["utf-8"] + (["cp1256"] if LANG == "ar" else []) + ["cp1252"]
+    for enc in tries:
+        try:
+            codecs.lookup(enc)
+            return raw.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def html_to_lines(text):
+    p = _HtmlText()
+    p.feed(text)
+    p.close()
+    p._flush()
+    return p.lines
+
+
+# ---- spreadsheets (xlsx, ods) -> CSV ---------------------------------------------------------------------------------
+_BUILTIN_DATE_FMTS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52,
+                      53, 54, 55, 56, 57, 58}
+
+
+def _is_date_code(code):
+    if not code or re.search(r"\[(h+|m+|s+)\]", code, re.I):           # [h]:mm:ss counts hours, it is not a time of day
+        return False
+    c = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]|_.|\*.', "", code)
+    return c.strip().lower() not in ("general", "standard") and bool(re.search(r"[ymdhs]", c, re.I))
+
+
+def _excel_date(text, d1904):
+    try:
+        x = float(text)
+        days = int(x)
+        secs = int(round((x - days) * 86400))
+        if secs >= 86400:
+            days, secs = days + 1, 0
+        if days == 0:
+            return "%02d:%02d:%02d" % (secs // 3600, secs % 3600 // 60, secs % 60)
+        if d1904:
+            base = datetime.date(1904, 1, 1)
+        else:
+            base = datetime.date(1899, 12, 31) if days < 60 else datetime.date(1899, 12, 30)
+        day = base + datetime.timedelta(days=days)
+        if secs:
+            return "%s %02d:%02d:%02d" % (day.isoformat(), secs // 3600, secs % 3600 // 60, secs % 60)
+        return day.isoformat()
+    except (ValueError, OverflowError):
+        return None
+
+
+def _col_index(ref):
+    n = 0
+    for ch in ref:
+        c = ch.upper()
+        if "A" <= c <= "Z":
+            n = n * 26 + (ord(c) - 64)
+        else:
+            break
+    return max(n - 1, 0)
+
+
+def _xlsx_shared_strings(zf):
+    f = _part(zf, "xl/sharedStrings.xml")
+    out = []
+    if f is None:
+        return out
+    with f:
+        for _ev, el in ET.iterparse(f, events=("end",)):
+            if el.tag == _X + "si":
+                txt = []
+                for ch in el:
+                    if ch.tag == _X + "t":
+                        txt.append(ch.text or "")
+                    elif ch.tag == _X + "r":                           # rich text: the pieces; "rPh" (phonetic) is left out
+                        txt.extend((t.text or "") for t in ch.findall(_X + "t"))
+                out.append("".join(txt))
+                el.clear()
+    return out
+
+
+def _xlsx_date_styles(zf):
+    root = _xml_tree(zf, "xl/styles.xml")
+    dates = set()
+    if root is None:
+        return dates
+    custom = {}
+    for nf in root.iter(_X + "numFmt"):
+        custom[_int(nf.get("numFmtId"), -1)] = nf.get("formatCode") or ""
+    xfs = root.find(_X + "cellXfs")
+    for i, xf in enumerate(xfs.findall(_X + "xf") if xfs is not None else []):
+        fid = _int(xf.get("numFmtId"), 0)
+        if fid in _BUILTIN_DATE_FMTS or _is_date_code(custom.get(fid)):
+            dates.add(i)
+    return dates
+
+
+def _xlsx_sheets(zf):
+    wb = _xml_tree(zf, "xl/workbook.xml")
+    if wb is None:
+        raise ValueError("no workbook")
+    rels = _rels(zf, "xl/workbook.xml")
+    names = set(zf.namelist())
+    out, hid = [], []
+    sheets = wb.find(_X + "sheets")
+    for sh in (sheets if sheets is not None else []):
+        hit = rels.get(sh.get(_R + "id"))
+        if hit and hit[1] in names and hit[0].endswith("/worksheet"):
+            # a hidden sheet is not shown when the file is opened, so it is not written either
+            (hid if sh.get("state") in ("hidden", "veryHidden") else out).append(
+                (sh.get("name") or "Sheet%d" % (len(out) + len(hid) + 1), hit[1]))
+    pr = wb.find(_X + "workbookPr")
+    return (out or hid), bool(pr is not None and pr.get("date1904") in ("1", "true"))      # all hidden: better the data than nothing
+
+
+def _xlsx_cell(c, sst, dates, d1904):
+    t = c.get("t", "n")
+    if t == "inlineStr":
+        node = c.find(_X + "is")
+        return "".join((x.text or "") for x in node.iter(_X + "t")) if node is not None else ""
+    v = c.find(_X + "v")
+    if v is None or v.text is None:
+        return ""
+    s = v.text
+    if t == "s":
+        i = _int(s, -1)
+        return sst[i] if 0 <= i < len(sst) else ""
+    if t == "b":
+        return "TRUE" if s.strip() in ("1", "true") else "FALSE"
+    if t in ("str", "e"):
+        return s
+    if _int(c.get("s"), 0) in dates:
+        return _excel_date(s, d1904) or s
+    return s
+
+
+class _CsvOut:
+    """Writes the rows of one sheet.  Blank rows are only written when a row with something in it follows them."""
+
+    def __init__(self, path):
+        self.path = path
+        self.f = open(path, "w", encoding="utf-8-sig", newline="")      # with the mark: Excel reads Arabic text right
+        self.w = csv.writer(self.f, lineterminator="\n")
+        self.blank = 0
+        self.rows = 0
+        self.narrow, self.wide = None, 0          # the shortest and the longest row
+
+    def add(self, row):
+        if not any(row):
+            self.blank += 1
+            return
+        for _i in range(min(self.blank, 1000)):
+            self.w.writerow([""] * len(row) if len(row) > 1 else [])
+        self.blank = 0
+        self.w.writerow(row)
+        self.rows += 1
+        n = len(row)
+        self.narrow = n if self.narrow is None else min(self.narrow, n)
+        self.wide = max(self.wide, n)
+
+    def skip_rows(self, n):
+        self.blank += max(0, n)
+
+    def close(self):
+        if self.f.closed:
+            return
+        self.f.close()
+        if self.rows and self.narrow != self.wide:
+            self._even_out()
+
+    def _even_out(self):
+        """Every row gets as many columns as the widest one: a table with rows of different lengths confuses the programs
+        that read it (a spreadsheet does not care, a script does)."""
+        tmp = self.path + ".even"
+        try:
+            with open(self.path, "r", encoding="utf-8-sig", newline="") as fi, \
+                    open(tmp, "w", encoding="utf-8-sig", newline="") as fo:
+                w = csv.writer(fo, lineterminator="\n")
+                for row in csv.reader(fi):
+                    if len(row) < self.wide:
+                        row = row + [""] * (self.wide - len(row))
+                    w.writerow(row)
+            os.replace(tmp, self.path)
+        except (csv.Error, OSError) as e:
+            dbg("csv left uneven", self.path, e)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _xlsx_to_csv(job, zf, work):
+    """One CSV per sheet that has something in it, written into `work`; returns [(sheet name, path)]."""
+    sheets, d1904 = _xlsx_sheets(zf)
+    if not sheets:
+        raise ValueError("no sheets")
+    sst = _xlsx_shared_strings(zf)
+    dates = _xlsx_date_styles(zf)
+    made = []
+    for si, (name, part) in enumerate(sheets):
+        job.check()
+        job.report(si / float(len(sheets)))
+        path = os.path.join(work, "sheet%d.csv" % (si + 1))
+        out = _CsvOut(path)
+        width, last_row = 0, 0
+        try:
+            f = _part(zf, part)
+            with f:
+                cells, row_no = None, 0
+                for ev, el in ET.iterparse(f, events=("start", "end")):
+                    tag = el.tag
+                    if ev == "start":
+                        if tag == _X + "row":
+                            cells = {}
+                            row_no = _int(el.get("r"), row_no + 1)
+                        continue
+                    if tag == _X + "dimension":
+                        ref = (el.get("ref") or "").split(":")[-1]
+                        width = _col_index(ref) + 1 if ref else 0
+                    elif tag == _X + "c":
+                        if cells is not None:
+                            ref = el.get("r")
+                            col = _col_index(ref) if ref else len(cells)
+                            val = _xlsx_cell(el, sst, dates, d1904)
+                            if val != "":
+                                cells[col] = val
+                        el.clear()
+                    elif tag == _X + "row":
+                        if row_no % 2000 == 0:
+                            job.check()
+                        out.skip_rows(row_no - last_row - 1)
+                        last_row = row_no
+                        if cells:
+                            n = max(max(cells) + 1, width)
+                            out.add([cells.get(i, "") for i in range(n)])
+                        else:
+                            out.add([])
+                        cells = None
+                        el.clear()
+        finally:
+            out.close()
+        if out.rows:
+            made.append((name, path))
+        else:
+            os.remove(path)
+    return made
+
+
+def _ods_cell(c):
+    vt = c.get(_OO + "value-type")
+    if vt in ("float", "percentage", "currency"):
+        return c.get(_OO + "value", "")
+    if vt == "date":
+        return c.get(_OO + "date-value", "").replace("T", " ")
+    if vt == "time":
+        m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$", c.get(_OO + "time-value", ""))
+        if m:
+            return "%02d:%02d:%02d" % (int(m.group(1) or 0), int(m.group(2) or 0), int(float(m.group(3) or 0)))
+        return c.get(_OO + "time-value", "")
+    if vt == "boolean":
+        return "TRUE" if c.get(_OO + "boolean-value") == "true" else "FALSE"
+    if vt == "string" and c.get(_OO + "string-value") is not None:
+        return c.get(_OO + "string-value")
+    paras = []
+    for p in c.findall(_OT + "p"):
+        buf = []
+        _odf_inline(p, buf)
+        paras.append("".join(buf))
+    return "\n".join(paras)
+
+
+def _ods_to_csv(job, zf, work):
+    f = _part(zf, "content.xml")
+    if f is None:
+        raise ValueError("no content.xml")
+    made = []
+    out, row, depth, name, n_rows = None, None, 0, "", 0
+    hidden_styles, hidden = set(), False          # the sheet styles that say "display = false" come before the sheets
+    with f:
+        for ev, el in ET.iterparse(f, events=("start", "end")):
+            tag = el.tag
+            if ev == "start":
+                if tag == _OB + "table":
+                    depth += 1
+                    if depth == 1:
+                        job.check()
+                        name = el.get(_OB + "name") or "Sheet%d" % (len(made) + 1)
+                        hidden = el.get(_OB + "style-name") in hidden_styles
+                        out = _CsvOut(os.path.join(work, "sheet%d.csv" % (len(made) + 1)))
+                elif tag == _OB + "table-row" and depth == 1:
+                    row = []
+                continue
+            if tag in (_OB + "table-cell", _OB + "covered-table-cell"):
+                if depth == 1 and row is not None:
+                    val = _ods_cell(el)
+                    rep = _int(el.get(_OB + "number-columns-repeated"), 1)
+                    if val or rep <= 50:                        # a huge run of empty cells is just "the rest of the row"
+                        row.extend([val] * max(1, min(rep, 5000)))
+                el.clear()
+            elif tag == _OB + "table-row":
+                if depth == 1 and row is not None:
+                    n_rows += 1
+                    if n_rows % 2000 == 0:
+                        job.check()
+                    while row and not row[-1]:
+                        row.pop()
+                    rep = max(1, _int(el.get(_OB + "number-rows-repeated"), 1))
+                    if row:
+                        for _i in range(min(rep, 1000)):
+                            out.add(list(row))
+                    else:
+                        out.skip_rows(rep)
+                    row = None
+                el.clear()
+            elif tag == _OB + "table":
+                if depth == 1 and out is not None:
+                    out.close()
+                    if out.rows:
+                        made.append((name, out.f.name, hidden))
+                    else:
+                        os.remove(out.f.name)
+                    out = None
+                depth -= 1
+            elif tag == _OSTY + "style" and el.get(_OSTY + "family") == "table":
+                props = el.find(_OSTY + "table-properties")
+                if props is not None and props.get(_OB + "display") == "false":
+                    hidden_styles.add(el.get(_OSTY + "name"))
+    shown = [(n, pth) for n, pth, h in made if not h]
+    if not shown:                                  # every sheet is hidden: better the data than nothing
+        shown = [(n, pth) for n, pth, h in made]
+    for _n, pth, _h in made:                       # a hidden sheet is not shown when the file is opened, so it is not written
+        if not any(pth == q for _m, q in shown):
+            os.remove(pth)
+    return shown
+
+
+def _safe_name(name, taken):
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .") or "sheet"
+    cand, i = base, 2
+    while cand.lower() in taken:
+        cand = "%s (%d)" % (base, i)
+        i += 1
+    taken.add(cand.lower())
+    return cand
+
+
+def _csv_result(job, made, odir, stem, work):
+    """One sheet: stem.csv.  Several: a folder `stem` with one CSV per sheet."""
+    if not made:
+        raise ConvError(tr("err_empty"))
+    if len(made) == 1:
+        tmp = job.new_tmp(odir, "csv")
+        os.replace(made[0][1], tmp)
+        return job.commit(tmp, odir, stem, "csv")
+    taken = set()
+    folder = job.new_tmp(odir, "")
+    os.makedirs(folder)
+    for name, path in made:
+        os.replace(path, os.path.join(folder, _safe_name(name, taken) + ".csv"))
+    return job.commit(folder, odir, stem, "")
+
+
+# ---- the entry point: text out of a document ------------------------------------------------------------------------
+def office_extract(job, src, fmt):
+    """TXT from Word / PowerPoint / HTML files, CSV from Excel files - without LibreOffice or pandoc."""
+    fmt = fmt.upper()
+    odir = out_dir_for(src, job.opts)
+    stem, sext = split_name(src)
+    kind = package_kind(sext)
+    job.report(None)
+    work = None
+    try:
+        if kind == "html":
+            lines = html_to_lines(read_html(src))
+        else:
+            with _open_package(src) as zf:
+                if fmt == "CSV":
+                    work = job.new_tmp(odir, "")
+                    os.makedirs(work)
+                    made = (_ods_to_csv if sext == "ods" else _xlsx_to_csv)(job, zf, work)
+                    return _csv_result(job, made, odir, stem, work)
+                if sext == "odt":
+                    lines = _odt_text(zf)
+                elif sext == "odp":
+                    lines = _odp_text(zf)
+                elif kind == "slides":
+                    lines = _pptx_text(zf)
+                else:
+                    lines = _docx_text(zf)
+    except _DAMAGED as e:
+        dbg("extract failed", src, type(e).__name__, e)
+        raise ConvError(tr("err_decode", os.path.basename(src)))
+    finally:
+        if work and os.path.isdir(work):
+            shutil.rmtree(work, ignore_errors=True)
+    lines = _tidy_lines(lines)
+    if not lines:
+        raise ConvError(tr("err_empty"))
+    tmp = job.new_tmp(odir, "txt")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return job.commit(tmp, odir, stem, "txt")
+
+
+# ---- smaller pictures inside Word / Excel / PowerPoint / OpenDocument / EPUB files ------------------------------------
+DOC_Q = {"light": 85, "balanced": 75, "strong": 62, "extreme": 48}                   # JPEG quality
+DOC_MAXDIM = {"light": 3000, "balanced": 2200, "strong": 1600, "extreme": 1100}      # longest side of a picture, in pixels
+DOC_MIN_BYTES = 40 * 1024              # a picture smaller than this is not worth the trouble
+DOC_MAX_PICTURE = 200 * 1024 * 1024
+DOC_STORE_OVER = 64 * 1024 * 1024      # a part this big (a video) is copied as it is, without compressing it again
+
+
+def _is_picture(info):
+    n = info.filename.lower()
+    return (not info.is_dir() and n.endswith((".jpg", ".jpeg", ".png"))
+            and DOC_MIN_BYTES <= info.file_size <= DOC_MAX_PICTURE)
+
+
+def _shrink_picture(job, data, name, work, quality, max_dim, png_colors):
+    """New bytes for one picture, or None when it cannot be made (clearly) smaller.  The name and the kind stay the same, so
+    nothing in the document has to change; an Exif block (the way a photo is turned) is carried over untouched, so the
+    picture is shown exactly as before."""
+    png = name.lower().endswith(".png")
+    src = os.path.join(work, "in." + ("png" if png else "jpg"))
+    out = os.path.join(work, "out." + ("png" if png else "jpg"))
+    with open(src, "wb") as f:
+        f.write(data)
+    try:
+        _fmt, pw, ph = GdkPixbuf.Pixbuf.get_file_info(src)
+        if not _fmt or pw * ph > 150000000:               # unknown, or too many pixels to open safely
+            return None
+        pb = GdkPixbuf.Pixbuf.new_from_file(src)          # this does not turn the picture by itself
+    except GLib.Error:
+        return None
+    if pb is None:
+        return None
+    pb = scale_pixbuf(pb, 1.0, max_dim)
+    if png:
+        pb.savev(out, "png", ["compression"], ["9"])
+        _pngquant(job, out, work, png_colors)
+        with open(out, "rb") as f:
+            new = f.read()
+    else:
+        flatten_alpha(pb).savev(out, "jpeg", ["quality"], [str(quality)])
+        with open(out, "rb") as f:
+            new = f.read()
+        seg = _find_exif_segment(data)
+        if seg:
+            new = jpeg_insert_exif(new, data[seg[0]:seg[0] + seg[1]])
+    return new if len(new) <= len(data) * 0.97 else None
+
+
+def package_compress(job, src, level):
+    """Same file, smaller: the big pictures inside are saved again at lower quality and size.  Text, tables, styles and every
+    other part of the file are copied as they were."""
+    stem, sext = split_name(src)
+    odir = out_dir_for(src, job.opts)
+    if level not in DOC_Q:
+        level = "balanced"
+    quality, max_dim, colors = DOC_Q[level], DOC_MAXDIM[level], PNG_COLORS.get(level)
+    tmp = job.new_tmp(odir, sext)
+    work = job.new_tmp(odir, "")
+    os.makedirs(work)
+    job.report(None)
+    try:
+        with _open_package(src) as zin:
+            infos = zin.infolist()
+            pics = [i for i in infos if _is_picture(i)]
+            new_data = {}
+            for n, info in enumerate(pics):
+                job.check()
+                try:
+                    data = _shrink_picture(job, zin.read(info), info.filename, work, quality, max_dim, colors)
+                except (OSError, GLib.Error) + _DAMAGED as e:
+                    dbg("picture left as it is", info.filename, type(e).__name__, e)
+                    data = None
+                if data is not None:
+                    new_data[info.filename] = data
+                job.report(0.85 * (n + 1) / float(len(pics)))
+            if not new_data:                         # no picture can be made smaller: there is nothing else worth touching
+                raise NoGain(tr("err_no_gain"))
+            with zipfile.ZipFile(tmp, "w", allowZip64=True) as zout:
+                for n, info in enumerate(infos):
+                    job.check()
+                    dt = info.date_time if (info.date_time and info.date_time[0] >= 1980) else (1980, 1, 1, 0, 0, 0)
+                    zi = zipfile.ZipInfo(info.filename, dt)
+                    zi.external_attr = info.external_attr
+                    zi.create_system = info.create_system
+                    if info.is_dir():
+                        zout.writestr(zi, b"")
+                        continue
+                    data = new_data.get(info.filename)
+                    if data is None and info.file_size > DOC_STORE_OVER:
+                        zi.compress_type = zipfile.ZIP_STORED
+                        with zin.open(info) as fi, zout.open(zi, "w", force_zip64=True) as fo:
+                            shutil.copyfileobj(fi, fo, 1 << 20)
+                        continue
+                    if data is None:
+                        data = zin.read(info)
+                    # OpenDocument and EPUB want their "mimetype" file first and stored as it is
+                    kind = zipfile.ZIP_STORED if info.filename == "mimetype" else zipfile.ZIP_DEFLATED
+                    zout.writestr(zi, data, compress_type=kind, compresslevel=None if kind == zipfile.ZIP_STORED else 9)
+                    if n % 40 == 0:
+                        job.report(0.85 + 0.15 * n / float(len(infos)))
+    except _DAMAGED as e:
+        dbg("compress failed", src, type(e).__name__, e)
+        raise ConvError(tr("err_decode", os.path.basename(src)))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if os.path.getsize(tmp) >= os.path.getsize(src):
+        raise NoGain(tr("err_no_gain"))
+    return job.commit(tmp, odir, stem + "_compressed", sext)
+
+
+def _fn_doc_same(job):
+    return [package_compress(job, job.files[0], _lvl(job.opts, True))]
 
 
 # --------------------------------------------------------------- subtitles --
@@ -3591,6 +4796,10 @@ def _wheel_actions(files, cat):
         for f in doc_target_formats(first_ext):
             acts.append(Action("doc:" + f.lower(), f, tr("cap_document") if f in ("PDF", "DOCX", "ODT") else "", _fn_doc(f),
                                cat=cat, fmt=f, op="doc"))
+        if len(exts) == 1 and first_ext in PACKAGE_EXTS:         # the pictures inside get smaller: no other program needed
+            at = 1 if acts and acts[0].fmt == "PDF" else 0        # right after "PDF" when there is one
+            acts.insert(at, Action("doc:same", first_ext.upper(), tr("cap_same"), _fn_doc_same, cat=cat,
+                                   fmt=first_ext.upper(), same=True, op="doc-same"))
     elif cat == "subtitle":
         for f in ("SRT", "VTT", "TXT"):
             if f.lower() not in exts:
@@ -3604,9 +4813,12 @@ def _wheel_actions(files, cat):
                 acts.append(Action("arc:re:" + f, f, tr("cap_repack"), _fn_repack(f), cat=cat, fmt=f, op="arc-re"))
     else:  # folder / other / mixed
         acts = _archive_actions(files)
+    if not acts and cat not in ("folder", "other", "mixed"):
+        acts = _archive_actions(files)               # whatever program is missing, the wheel is never left empty
     extras = []
     if n > 1 and cat in ("image", "audio", "video", "pdf", "doc", "text"):      # several files: "put them all in one archive"
-        extras = [a for a in _archive_actions(files) if a.label in ("ZIP", "7Z")][:1]
+        have = {a.key for a in acts}
+        extras = [a for a in _archive_actions(files) if a.label in ("ZIP", "7Z") and a.key not in have][:1]
     return acts[:MAX_SLICES - len(extras)] + extras
 
 
@@ -3620,7 +4832,7 @@ def build_actions(files, opts=None):
 
 # ----------------------------------------------------------- options page --
 _LEVEL_KEY = {"img": "lvl_img", "img-pdf": "lvl_img", "aud": "lvl_aud", "vid-aud": "lvl_aud", "aud-merge": "lvl_aud", "vid": "lvl_vid",
-              "pdf-img": "lvl_pdf", "pdf-same": "lvl_pdf"}
+              "pdf-img": "lvl_pdf", "pdf-same": "lvl_pdf", "doc-same": "lvl_pdf"}
 
 
 def default_level(op, builtin, with_none=True):
@@ -3680,7 +4892,7 @@ def option_specs(act, files):
         out.append(Opt("strip_meta", "switch", tr("o_strip"), default=bool(base["strip_meta"]), sub=tr("o_strip_sub_av")))
     elif op == "pdf-img" and fmt == "JPG":
         out.append(Opt("level", "level", tr("o_compress"), _level_choices(), default_level(op, "light")))
-    elif op == "pdf-same":
+    elif op in ("pdf-same", "doc-same"):
         out.append(Opt("level", "level", tr("o_compress"), _level_choices(False), default_level(op, "balanced", False)))
     elif op == "pdf-rotate":
         out.append(Opt("rotate", "chips", tr("o_rotate"), [(90, tr("rot_right")), (270, tr("rot_left")), (180, "180°")], 90))
@@ -3730,6 +4942,9 @@ def level_hint(act, lvl):
             bits.append("≤ %dp" % VID_MAXH[lvl])
     elif op == "pdf-same":
         bits.append("%d dpi" % PDF_DPI[PDF_GS[lvl]])
+    elif op == "doc-same" and lvl in DOC_Q:
+        bits.append("%d%%" % DOC_Q[lvl])
+        bits.append("≤ %dpx" % DOC_MAXDIM[lvl])
     return desc + ((" · " + ltr(" · ".join(bits))) if bits else "")
 
 
@@ -3737,7 +4952,7 @@ def nothing_to_do(act, values):
     """Keeping the format with no compression and no tool selected would only copy the file."""
     if not act.same:
         return False
-    if act.op == "pdf-same":
+    if act.op in ("pdf-same", "doc-same"):
         return False
     return (values.get("level", "balanced") == "none" and not values.get("scale_idx") and not values.get("rotate")
             and not values.get("strip_meta") and not values.get("mono") and not values.get("normalize")
@@ -4259,14 +5474,14 @@ class WheelCanvas(Gtk.DrawingArea):
         if st == "loading":
             self._text(cr, tr("wheel_loading"), cx, cy, 10.5, MUTED, 0.9 * p, width=w, shrink=0.8)
         elif st in ("ready", "empty"):
-            up = 8 if st == "empty" else 0
+            note = (self.message or tr("wheel_nothing")) if st == "empty" else self.message    # a hint may also sit under the hub
+            up = 8 if note else 0
             if self.title:
                 self._text(cr, self.title, cx, cy - 7 - up, 12.5, WINE, p, Pango.Weight.SEMIBOLD, w,
                            ellipsize=Pango.EllipsizeMode.MIDDLE)
                 self._text(cr, self.subtitle, cx, cy + 10 - up, 9.5, MUTED, 0.95 * p, width=w, shrink=0.8)
-            if st == "empty":
-                self._text(cr, self.message or tr("wheel_nothing"), cx, cy + 27, 8.5, MUTED, 0.95 * p, width=w,
-                           shrink=0.9, lines=2)
+            if note:
+                self._text(cr, note, cx, cy + 27, 8.5, MUTED, 0.95 * p, width=w, shrink=0.9, lines=2)
         elif st == "busy":
             pct = "…" if self.progress is None else "%d%%" % int(round(self.progress * 100))
             self._text(cr, ltr(pct), cx, cy - 6, 19, WINE, p, Pango.Weight.SEMIBOLD, w)
@@ -4596,6 +5811,7 @@ window.rumman-status .name { font-family: "Reem Kufi", "IBM Plex Sans Arabic", "
                              font-size: 42px; font-weight: 700; color: #F5F6F8; }
 window.rumman-status .tag { color: #C9CDD3; font-size: 15px; font-weight: 600; }
 window.rumman-status .body { padding: 22px 30px 6px 30px; }
+window.rumman-status .actions { padding: 6px 30px 0 30px; }
 window.rumman-status .h { color: #7A1F3F; font-size: 16px; font-weight: 700; }
 window.rumman-status .stepn { background: #7A1F3F; color: #F5F6F8; border-radius: 99px;
                               min-width: 26px; min-height: 26px; font-weight: 700; font-size: 13px; }
@@ -4718,10 +5934,25 @@ def paths_from_value(value):
     return out
 
 
+_NEEDED_TOOL = {"video": "ffmpeg", "audio": "ffmpeg", "pdf": "poppler / ghostscript", "doc": "LibreOffice / pandoc",
+                "text": "pandoc / LibreOffice", "archive": "7-Zip", "image": "ImageMagick"}
+
+
 def missing_tool_hint(files):
-    need = {"video": "ffmpeg", "audio": "ffmpeg", "pdf": "poppler / ghostscript", "doc": "LibreOffice / pandoc",
-            "text": "pandoc / LibreOffice", "archive": "7-Zip", "image": "ImageMagick"}.get(files_category(files), "")
+    need = _NEEDED_TOOL.get(files_category(files), "")
     return tr("no_options_install", need) if need else tr("no_options")
+
+
+def more_options_hint(files, acts=()):
+    """A short line under the hub when the slices shown are only part of what could be there: Word / Excel / PowerPoint / HTML
+    files can always be made smaller or turned into text, but the rest (PDF ...) needs LibreOffice; and when only the
+    archive slices are left because the program for this kind of file is missing, it says which program."""
+    cat = files_category(files)
+    if cat == "doc" and not Tools.soffice():
+        return tr("more_options_install", "LibreOffice")
+    if acts and cat in _NEEDED_TOOL and all(a.op == "arc" for a in acts) and cat != "archive":
+        return tr("more_options_install", _NEEDED_TOOL[cat])
+    return ""
 
 
 def display_is_composited():
@@ -4928,7 +6159,7 @@ class WheelWindow(Gtk.Window):
         acts = build_actions(self.files)
         title, sub = describe_files(self.files)
         dbg("wheel actions", [a.label for a in acts])
-        self.canvas.set_actions(acts, title, sub, "" if acts else missing_tool_hint(self.files))
+        self.canvas.set_actions(acts, title, sub, missing_tool_hint(self.files) if not acts else more_options_hint(self.files, acts))
 
     def _take_value(self, value):
         files = paths_from_value(value)
@@ -5160,6 +6391,7 @@ def _button(text, css, cb):
 
 
 STATUS_W = 600
+STATUS_ROOM = 100          # px that the window leaves free on the smallest screen: the desktop's bar, the title bar, and a little more
 LANGUAGE_NAMES = (("ar", "العربية"), ("tr", "Türkçe"), ("es", "Español"), ("ru", "Русский"), ("en", "English"))
 
 
@@ -5172,7 +6404,10 @@ class StatusWindow(Gtk.ApplicationWindow):
         self.set_default_size(STATUS_W, -1)
         self.add_css_class("rumman-status")
         self._toast_id = 0
+        self._details_opened = False             # the technical details open by themselves once, when something needs attention
+        self.how2_lbl = None
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self._root = root
         holder = FixedWidth(STATUS_W)             # the width does not depend on how GTK shares the height out (see FixedWidth)
         holder.set_child(root)
         self.set_child(holder)
@@ -5187,12 +6422,24 @@ class StatusWindow(Gtk.ApplicationWindow):
         col.append(_label(tr("tagline"), "tag", wrap=False))
         head.append(col)
         head.append(self._language_picker())
+        self._head = head
         root.append(head)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         body.add_css_class("body")
-        root.append(body)
-        body.append(_label(tr("st_how_title"), "h"))
+        self._scroll = Gtk.ScrolledWindow()          # on a screen that is too short for all of it the middle part scrolls,
+        self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)      # and the buttons below stay in view
+        self._scroll.set_overlay_scrolling(True)
+        self._scroll.set_propagate_natural_height(True)
+        self._scroll.set_child(body)
+        root.append(self._scroll)
+        self.how = Gtk.Expander()                    # the four steps: open when the screen has room, folded when it has not
+        self.how.set_label_widget(_label(tr("st_how_title"), "h"))
+        self.how.set_expanded(True)
+        steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        steps.set_margin_top(10)
+        self.how.set_child(steps)
+        body.append(self.how)
         for i in range(1, 5):
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             n = Gtk.Label(label=str(i))
@@ -5202,12 +6449,15 @@ class StatusWindow(Gtk.ApplicationWindow):
             n.set_valign(Gtk.Align.START)
             row.append(n)
             edge_mode = app.backend is not None and app.backend.kind == "edge"
-            row.append(_label(tr("st_how_2_edge" if (i == 2 and edge_mode) else "st_how_%d" % i), "stept"))
-            body.append(row)
+            step = _label(tr("st_how_2_edge" if (i == 2 and edge_mode) else "st_how_%d" % i), "stept")
+            if i == 2 and edge_mode:
+                self.how2_lbl = step                  # its words depend on whether the circle can come by itself (see refresh)
+            row.append(step)
+            steps.append(row)
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         card.add_css_class("card")
-        card.set_margin_top(8)
+        card.set_margin_top(4)
         card.append(_label(tr("st_state_title"), "h"))
         line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self.dot = Gtk.Box()
@@ -5221,7 +6471,7 @@ class StatusWindow(Gtk.ApplicationWindow):
         body.append(card)
 
         ask = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-        ask.set_margin_top(6)
+        ask.set_margin_top(2)
         acol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         acol.set_hexpand(True)
         acol.append(_label(tr("st_ask"), "setname"))
@@ -5236,7 +6486,7 @@ class StatusWindow(Gtk.ApplicationWindow):
 
         if app.backend is not None and app.backend.kind == "edge":      # where the strip sits (only desktops that have one)
             edge_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-            edge_row.set_margin_top(6)
+            edge_row.set_margin_top(2)
             ecol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             ecol.set_hexpand(True)
             ecol.append(_label(tr("st_edge"), "setname"))
@@ -5251,6 +6501,40 @@ class StatusWindow(Gtk.ApplicationWindow):
             edge_row.append(dd)
             body.append(edge_row)
 
+            glob_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)      # the circle that comes out on any drag
+            glob_row.set_margin_top(2)
+            gcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            gcol.set_hexpand(True)
+            gcol.append(_label(tr("st_global"), "setname"))
+            gcol.append(_label(tr("st_global_sub"), "muted"))
+            glob_row.append(gcol)
+            gsw = Gtk.Switch()
+            gsw.set_valign(Gtk.Align.CENTER)
+            gsw.set_active(bool(SETTINGS.get("global_drag")))
+            gsw.connect("notify::active", self._on_global)
+            glob_row.append(gsw)
+            body.append(glob_row)
+
+        self.details = Gtk.Expander.new(tr("st_details"))               # what a person can screenshot when it does not work
+        self.details.set_margin_top(4)
+        dcard = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        dcard.add_css_class("card")
+        dcard.set_margin_top(6)
+        self.details_lbl = Gtk.Label(label="")
+        self.details_lbl.add_css_class("pwerr")
+        self.details_lbl.set_wrap(True)
+        self.details_lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.details_lbl.set_max_width_chars(62)
+        self.details_lbl.set_selectable(True)
+        self.details_lbl.set_xalign(0.0)
+        self.details_lbl.set_hexpand(True)
+        self.details_lbl.set_direction(Gtk.TextDirection.LTR)           # technical lines are English, whatever the window's language
+        dcard.append(self.details_lbl)
+        self.details.set_child(dcard)
+        body.append(self.details)
+
+        self._actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)        # the buttons: always in view
+        self._actions.add_css_class("actions")
         btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         btns.set_margin_top(10)
         btns.append(_button(tr("st_demo"), "primary", lambda: app.show_demo()))
@@ -5260,10 +6544,11 @@ class StatusWindow(Gtk.ApplicationWindow):
         spacer.set_hexpand(True)
         btns.append(spacer)
         btns.append(_button(tr("st_stop"), "danger", lambda: app.quit_app()))
-        body.append(btns)
+        self._actions.append(btns)
         self.toast = _label("", "toast")
         self.toast.set_visible(False)
-        body.append(self.toast)
+        self._actions.append(self.toast)
+        root.append(self._actions)
 
         foot = _label("%s · %s %s" % (tr("st_stage"), APP_NAME, APP_VERSION), "muted")
         foot.set_margin_top(10)
@@ -5271,7 +6556,32 @@ class StatusWindow(Gtk.ApplicationWindow):
         foot.set_margin_start(30)
         foot.set_margin_end(30)
         root.append(foot)
+        self._foot = foot
+        self._fit_to_screen()
         self.refresh()
+
+    def _fit_to_screen(self, screen_h=None):
+        """The window is never taller than the screen. When its content is (a short screen, a virtual machine, large text) the
+        middle part scrolls and the header and the buttons stay in view. A program cannot ask where the desktop's bar is, so
+        STATUS_ROOM keeps room for a big one and for the title bar.  (screen_h: only for the tests.)"""
+        if screen_h is None:
+            try:
+                mons = Gdk.Display.get_default().get_monitors()
+                screen_h = min(mons.get_item(i).get_geometry().height for i in range(mons.get_n_items()))
+            except Exception:
+                screen_h = 768
+        avail = max(380, screen_h - STATUS_ROOM)
+        if self.how.get_expanded() and self._root.measure(Gtk.Orientation.VERTICAL, STATUS_W)[1] > avail:
+            self.how.set_expanded(False)             # first the four steps fold away (the card below says the same in one line)
+        fixed = sum(w.measure(Gtk.Orientation.VERTICAL, STATUS_W)[1] for w in (self._head, self._actions, self._foot))
+        h = max(150, avail - fixed)
+        self._scroll.set_max_content_height(h)
+        dbg("status window: screen %d px high, the middle part may be %d" % (screen_h, h))
+
+    def _scroll_to_end(self):
+        adj = self._scroll.get_vadjustment()
+        adj.set_value(max(0, adj.get_upper() - adj.get_page_size()))
+        return False
 
     def _language_picker(self):
         names = [tr("lang_auto")] + [n for _c, n in LANGUAGE_NAMES]
@@ -5303,12 +6613,33 @@ class StatusWindow(Gtk.ApplicationWindow):
             self.app.backend.apply_edge()
         self.refresh()
 
+    def _on_global(self, sw, pspec):
+        SETTINGS.set("global_drag", sw.get_active())
+        if self.app.backend is not None and hasattr(self.app.backend, "apply_global"):
+            self.app.backend.apply_global()
+        self.refresh()
+
     def refresh(self):
-        st = self.app.backend.status() if self.app.backend is not None else {"level": "warn", "text": ""}
+        be = self.app.backend
+        st = be.status() if be is not None else {"level": "warn", "text": ""}
         for c in ("ok", "warn", "bad"):
             self.dot.remove_css_class(c)
         self.dot.add_css_class(st.get("level", "warn"))
         self.state_lbl.set_label(st.get("text", ""))
+        if self.how2_lbl is not None:
+            circle = getattr(be, "watcher", None) is not None and be.watcher.state == "on"
+            self.how2_lbl.set_label(tr("st_how_2_edge" if circle else "st_how_2_edge_strip"))
+        try:
+            lines = be.details() if be is not None else []
+        except Exception as e:
+            lines = ["(details failed: %s)" % e]
+        self.details_lbl.set_label("\n".join(["session: %s · %s" % ((os.environ.get("XDG_SESSION_TYPE") or "?"),
+                                                                    (os.environ.get("XDG_CURRENT_DESKTOP") or "?")),
+                                               "Rumman %s · backend: %s" % (APP_VERSION, be.kind if be else "none")] + lines))
+        if st.get("attention") and not self._details_opened:
+            self._details_opened = True
+            self.details.set_expanded(True)
+            GLib.timeout_add(250, self._scroll_to_end)          # (when the window scrolls: show what just opened)
 
     def show_toast(self, text):
         self.toast.set_label(text)
@@ -6434,10 +7765,16 @@ class OptionsWindow(Gtk.Window):
 #       A dragged file that rests on the strip for a moment makes the SAME window grow into the wheel (so the drag keeps
 #       going to it, no other surface has to be found by the compositor); when the wheel is closed it shrinks back.
 #       The layer-shell calls are made through ctypes straight into libgtk4-layer-shell: nothing else has to be installed.
+#
+#       Where the desktop lets us know that a file drag has begun ANYWHERE (DragWatcher, p10), the window has a third look
+#       in between: the strip pops out into a circle with a "+", the file is held over it, and the circle becomes the wheel.
 # ============================================================================
-STRIP_THICK = 4            # px: thick enough for a pointer that is pushed against the screen edge to always land on it
+STRIP_THICK = 6            # px: thick enough for a pointer that is pushed against the screen edge to always land on it
 STRIP_LEN = 240            # px: and this long, in the middle of the edge
 STRIP_DWELL_MS = 260       # a dragged file has to rest on the strip this long before the wheel opens (a quick pass does nothing)
+PEEK_SIZE = 100            # px: the window while it is the circle (a square against the screen edge)
+PEEK_R = 40                # px: the radius of the circle in it
+PEEK_DWELL_MS = 120        # on the circle a shorter rest is enough: the person is clearly aiming for it
 STRIP_GRACE_MS = 450       # the pointer left the wheel without dropping: close after this long (a drop arrives well inside it)
 EDGE_NAMES = ("right", "left", "top", "bottom")
 
@@ -6522,12 +7859,154 @@ class LayerShell:
         self.lib.gtk_layer_set_monitor(self.ptr(win), self.ptr(monitor))
 
 
+class PeekCircle(Gtk.DrawingArea):
+    """The round "+" that the strip pops out into while a file is being dragged. It slides out of the screen edge; held
+    over, it glows. Pure drawing; the window around it decides what it means."""
+    OUT = {"right": (1, 0), "left": (-1, 0), "top": (0, -1), "bottom": (0, 1)}      # which way the screen edge lies
+
+    def __init__(self):
+        super().__init__()
+        self.set_content_width(PEEK_SIZE)
+        self.set_content_height(PEEK_SIZE)
+        self.set_draw_func(self._draw)
+        self.edge = "right"
+        self._appear = 0.0                  # 0: hidden in the edge .. 1: out
+        self._hot = 0.0                     # 0..1: how much it glows
+        self._hot_to = 0.0
+        self._closing = False
+        self._done = None
+        self._tick_id = 0
+        self._t_last = None
+
+    def set_edge(self, edge):
+        self.edge = edge if edge in self.OUT else "right"
+        self.queue_draw()
+
+    def pop_in(self):
+        """Slide out (or, when it is sliding back in, turn round)."""
+        self._closing = False
+        self._done = None
+        self._kick()
+
+    def pop_out(self, done=None):
+        """Slide back into the edge, then call done()."""
+        if self._appear <= 0.01 or not self.get_mapped():
+            self._appear = 0.0
+            if done:
+                done()
+            return
+        self._closing = True
+        self._done = done
+        self._kick()
+
+    def reset(self):
+        self._appear = 0.0
+        self._hot = self._hot_to = 0.0
+        self._closing = False
+        self._done = None
+
+    def set_hot(self, on):
+        self._hot_to = 1.0 if on else 0.0
+        if self.get_mapped():
+            self._kick()
+        else:
+            self._hot = self._hot_to
+
+    def _kick(self):
+        if not self._tick_id:
+            self._t_last = None
+            self._tick_id = self.add_tick_callback(self._tick)
+
+    def _tick(self, widget, clock):
+        t = clock.get_frame_time() / 1e6
+        dt = 0.016 if self._t_last is None else min(0.05, max(0.001, t - self._t_last))
+        self._t_last = t
+        busy = False
+        if self._closing:
+            self._appear = max(0.0, self._appear - dt / 0.16)
+            if self._appear <= 0.0:
+                self._closing = False
+                cb, self._done = self._done, None
+                self._tick_id = 0
+                self._t_last = None
+                self.queue_draw()
+                if cb:
+                    cb()
+                return False
+            busy = True
+        elif self._appear < 1.0:
+            self._appear = min(1.0, self._appear + dt / 0.22)
+            busy = True
+        if abs(self._hot - self._hot_to) > 0.01:
+            self._hot += (self._hot_to - self._hot) * min(1.0, dt * 16.0)
+            busy = True
+        else:
+            self._hot = self._hot_to
+        self.queue_draw()
+        if not busy:
+            self._tick_id = 0
+            self._t_last = None
+        return busy
+
+    def _draw(self, area, cr, w, h):
+        p = ease_out(self._appear)
+        if p <= 0.003:
+            return
+        ox, oy = self.OUT.get(self.edge, (1, 0))
+        slide = (1.0 - p) * (w / 2.0 + PEEK_R + 6)                 # starts completely beyond the screen edge
+        cx, cy = w / 2.0 + ox * slide, h / 2.0 + oy * slide
+        hot = self._hot
+        r = PEEK_R * (0.88 + 0.12 * p) * (1.0 + 0.07 * hot)
+        a = min(1.0, p * 1.4)
+        # a soft shadow
+        g = cairo.RadialGradient(cx, cy + 2, r * 0.6, cx, cy + 2, r + 9)
+        g.add_color_stop_rgba(0, 0, 0, 0, 0.30 * a)
+        g.add_color_stop_rgba(1, 0, 0, 0, 0.0)
+        cr.set_source(g)
+        cr.new_path()
+        cr.arc(cx, cy + 2, r + 9, 0, 2 * math.pi)
+        cr.fill()
+        # the disc: burgundy; lighter while a file is held over it
+        top = tuple(WINE_HI[i] + (WINE_LIGHT[i] - WINE_HI[i]) * hot for i in range(3))
+        low = tuple(WINE_LO[i] + (WINE[i] - WINE_LO[i]) * hot for i in range(3))
+        g = cairo.LinearGradient(cx, cy - r, cx, cy + r)
+        g.add_color_stop_rgba(0, top[0], top[1], top[2], 0.97 * a)
+        g.add_color_stop_rgba(1, low[0], low[1], low[2], 0.97 * a)
+        cr.set_source(g)
+        cr.new_path()
+        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        cr.fill()
+        # the silver rim
+        cr.new_path()
+        cr.arc(cx, cy, r - 1.0, 0, 2 * math.pi)
+        cr.set_source_rgba(SILVER_HI[0], SILVER_HI[1], SILVER_HI[2], (0.80 + 0.2 * hot) * a)
+        cr.set_line_width(2.2)
+        cr.stroke()
+        if hot > 0.02:
+            cr.new_path()
+            cr.arc(cx, cy, r + 4.5, 0, 2 * math.pi)
+            cr.set_source_rgba(SILVER_HI[0], SILVER_HI[1], SILVER_HI[2], 0.55 * hot * a)
+            cr.set_line_width(2.5)
+            cr.stroke()
+        # the plus
+        k = 14.5 * (0.9 + 0.1 * p)
+        cr.set_source_rgba(CREAM[0], CREAM[1], CREAM[2], a)
+        cr.set_line_width(4.4)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(cx - k, cy)
+        cr.line_to(cx + k, cy)
+        cr.move_to(cx, cy - k)
+        cr.line_to(cx, cy + k)
+        cr.stroke()
+
+
 class EdgeWheelWindow(WheelWindow):
     """The wheel window of the edge backend: one per screen. Always on screen as a thin strip on the screen edge; a dragged
     file that rests on it makes it grow into the wheel; when the wheel is done it shrinks back into the strip.
 
-    It is the ordinary wheel window (same drop handling, same slices, same options page) with two looks:
+    It is the ordinary wheel window (same drop handling, same slices, same options page) with three looks:
         collapsed - the strip; the canvas is hidden. A drag that enters starts the dwell timer.
+        circle    - a file drag is on somewhere (the DragWatcher says so): the strip has popped out into a "+" circle.
         expanded  - the wheel; the canvas is shown and the surface is a WHEEL_SIZE square next to the pointer.
     """
 
@@ -6549,6 +8028,7 @@ class EdgeWheelWindow(WheelWindow):
         self._dwell_tries = 0
         self._leave_id = 0
         self._inside = False                   # expanded: the drag is over the wheel
+        self._peek_on = False                  # a file drag is on somewhere on the screen: this window is (or goes back to) the circle
         self.set_title("rumman-edge")
         self.add_css_class("edge")
         sh = self.shell
@@ -6567,6 +8047,9 @@ class EdgeWheelWindow(WheelWindow):
     def _attach_canvas(self):
         self.stage = Gtk.Box()                 # the only child: its size is the size of the window
         self.stage.add_css_class("rumman-stage")
+        self.circle = PeekCircle()
+        self.circle.set_visible(False)
+        self.stage.append(self.circle)
         self.stage.append(self.canvas)
         self.set_child(self.stage)
 
@@ -6585,6 +8068,18 @@ class EdgeWheelWindow(WheelWindow):
         if e == "top":
             return ((w - L) // 2, 0, L, T)
         return ((w - L) // 2, h - T, L, T)
+
+    def peek_rect(self):
+        P = PEEK_SIZE
+        w, h = self.mon_w, self.mon_h
+        e = self.edge
+        if e == "right":
+            return (w - P, (h - P) // 2, P, P)
+        if e == "left":
+            return (0, (h - P) // 2, P, P)
+        if e == "top":
+            return ((w - P) // 2, 0, P, P)
+        return ((w - P) // 2, h - P, P, P)
 
     def wheel_rect(self, px, py):
         """The square the wheel grows into: against the same screen edge, as close to the pointer's place along it as fits."""
@@ -6614,6 +8109,35 @@ class EdgeWheelWindow(WheelWindow):
     def _screen_xy(self, x, y):
         return self.rect[0] + x, self.rect[1] + y
 
+    def _set_input_disc(self):
+        """While it is the circle, only the circle takes input: the transparent rest of the window lets the pointer - and a file
+        that is dropped there - through to the program below (a window that swallowed a drop it showed nothing for would be rude)."""
+        surf = self.get_surface()
+        if surf is None:
+            return
+        try:
+            c, r = PEEK_SIZE / 2.0, PEEK_R + 4.0
+            region = cairo.Region()
+            for y in range(int(c - r), int(c + r) + 1):
+                dy = (y + 0.5) - c
+                if abs(dy) >= r:
+                    continue
+                hw = math.sqrt(r * r - dy * dy)
+                region.union(cairo.RectangleInt(int(round(c - hw)), y, max(1, int(round(2 * hw))), 1))
+            surf.set_input_region(region)
+        except Exception as e:
+            dbg("input region (disc)", e)
+
+    def _set_input_all(self):
+        """The whole window takes input again (the strip and the wheel are not transparent)."""
+        surf = self.get_surface()
+        if surf is None:
+            return
+        try:
+            surf.set_input_region(cairo.Region(cairo.RectangleInt(0, 0, 4096, 4096)))
+        except Exception as e:
+            dbg("input region (all)", e)
+
     def _log_size_later(self, what):
         """(debugging aid, only with RUMMAN_DEBUG=1) what size the compositor really gave this window, a moment after a change."""
         if not DEBUG:
@@ -6628,22 +8152,53 @@ class EdgeWheelWindow(WheelWindow):
     def _collapse(self):
         self.expanded = False
         self._inside = False
+        self._on_strip = False
+        self._ignore_drag = False
         self.canvas.set_visible(False)
+        self.circle.set_visible(False)
+        self.circle.reset()
         for e in EDGE_NAMES:
             self.stage.remove_css_class("edge-" + e)
         self.stage.add_css_class("strip")
         self.stage.add_css_class("edge-" + self.edge)
         self.stage.remove_css_class("hot")
         self.shell.set_keyboard_mode(self, LayerShell.KB_NONE)
+        self._set_input_all()
         self._apply_rect(self.strip_rect())
         self._log_size_later("strip")
 
-    def _expand(self, rect, keyboard):
-        self.expanded = True
+    def _show_circle(self):
+        """The strip pops out into the circle (a file drag is on somewhere on the screen)."""
+        self.expanded = False
+        self._inside = False
+        self._on_strip = False
+        self._ignore_drag = False
+        self.canvas.set_visible(False)
+        for e in EDGE_NAMES:
+            self.stage.remove_css_class("edge-" + e)
         self.stage.remove_css_class("strip")
         self.stage.remove_css_class("hot")
+        self.circle.reset()
+        self.circle.set_edge(self.edge)
+        self.circle.set_visible(True)
+        self.shell.set_keyboard_mode(self, LayerShell.KB_NONE)
+        self._set_input_disc()
+        self._apply_rect(self.peek_rect())
+        self.circle.pop_in()
+        self._log_size_later("circle")
+        self.app.event("edge-peek")
+
+    def _expand(self, rect, keyboard):
+        self.expanded = True
+        self._on_strip = False                  # (the drag is on the wheel now; a flag left over would keep the next circle away)
+        self._ignore_drag = False
+        self.stage.remove_css_class("strip")
+        self.stage.remove_css_class("hot")
+        self.circle.set_visible(False)
+        self.circle.reset()
         self.canvas.set_visible(True)
         self.shell.set_keyboard_mode(self, keyboard)
+        self._set_input_all()
         self._apply_rect(rect)
         self.canvas.pop_in()
         self._log_size_later("wheel")
@@ -6655,12 +8210,53 @@ class EdgeWheelWindow(WheelWindow):
             self.stage.add_css_class("hot")
         else:
             self.stage.remove_css_class("hot")
+        self.circle.set_hot(on)
 
     def set_edge(self, edge):
-        """The user chose another edge (the strip is only moved while it is a strip)."""
+        """The user chose another edge (the strip is only moved while it is a strip or the circle)."""
         self.edge = edge if edge in EDGE_NAMES else "right"
         if not self.expanded:
+            if self._peek_on and self.circle.get_visible():
+                self._show_circle()
+            else:
+                self._collapse()
+
+    # ------------------------------------------------------------- a drag somewhere on the screen --
+    def peek(self):
+        """A file drag has begun somewhere (the DragWatcher says so): the strip pops out into the circle."""
+        self._peek_on = True
+        if self.expanded or self.kind != "idle" or self._on_strip:
+            return                              # the wheel is out already, or the drag is on the strip: that goes its own way
+        if self.circle.get_visible():
+            self.circle.pop_in()                # (it was on its way back in)
+            return
+        self._show_circle()
+
+    def unpeek(self, why=""):
+        """The drag is over, or given up on: the circle goes back into the strip."""
+        self._peek_on = False
+        self.circle.set_hot(False)
+        if self.expanded or self.kind != "idle" or not self.circle.get_visible():
+            return                              # (a wheel that closes later goes back to the strip, not to the circle)
+        self.app.event("edge-unpeek %s" % why)
+        self.circle.pop_out(self._circle_gone)
+
+    def _circle_gone(self):
+        if not self._peek_on and not self.expanded and self.kind == "idle":
             self._collapse()
+
+    def check(self):
+        """None: busy just now (the circle or the wheel is out). "": the strip is shown, where and as big as it was asked to be.
+        Otherwise: what is wrong with it."""
+        if self.expanded or self.kind != "idle" or self._peek_on or self.circle.get_visible():
+            return None
+        if not self.get_mapped():
+            return "the strip window is not shown on the screen"
+        x, y, w, h = self.rect
+        gw, gh = self.get_width(), self.get_height()
+        if (gw, gh) != (w, h):
+            return "the desktop gave the strip %dx%d instead of the %dx%d that was asked for" % (gw, gh, w, h)
+        return ""
 
     # ---------------------------------------------------------------------------------- opening --
     def open_for_drag(self):
@@ -6720,7 +8316,10 @@ class EdgeWheelWindow(WheelWindow):
         self._was_active = False
         self._gen += 1
         self.canvas.set_loading()
-        self._collapse()
+        if self._peek_on:                      # the drag goes on somewhere: back to the circle, not into the strip
+            self._show_circle()
+        else:
+            self._collapse()
         self.app.event("edge-collapse")
         try:
             self.app.backend.after_hide(self)
@@ -6746,6 +8345,7 @@ class EdgeWheelWindow(WheelWindow):
 
     # ---------------------------------------------------------------- the drag (both looks) --
     def _on_enter(self, dt, x, y):
+        self.backend.drag_hold(True)           # the drag is on one of our windows: its clock stops
         if self.expanded:
             self._cancel_leave()
             self._inside = True
@@ -6766,6 +8366,7 @@ class EdgeWheelWindow(WheelWindow):
         return Gdk.DragAction.COPY
 
     def _on_leave(self, dt):
+        self.backend.drag_hold(False)
         if self.expanded:
             self._inside = False
             super()._on_leave(dt)
@@ -6783,6 +8384,7 @@ class EdgeWheelWindow(WheelWindow):
             super()._on_value(dt, pspec)
 
     def _on_drop(self, dt, value, x, y):
+        self.backend.drag_over("drop")         # a drop on us: that drag is over, whatever the desktop has not told yet
         if self.expanded:
             self._cancel_leave()
             self._inside = False
@@ -6802,7 +8404,7 @@ class EdgeWheelWindow(WheelWindow):
         self._cancel_dwell()
         self._dwell_tries = 0
         self._dwell_gen += 1
-        self._dwell_id = GLib.timeout_add(STRIP_DWELL_MS, self._dwell_done, self._dwell_gen)
+        self._dwell_id = GLib.timeout_add(PEEK_DWELL_MS if self.circle.get_visible() else STRIP_DWELL_MS, self._dwell_done, self._dwell_gen)
 
     def _cancel_dwell(self):
         self._dwell_gen += 1
@@ -6829,6 +8431,7 @@ class EdgeWheelWindow(WheelWindow):
         return False
 
     def destroy_strip(self):
+        self.circle.reset()
         self._cancel_dwell()
         self._cancel_leave()
         self._cancel_idle()
@@ -7039,6 +8642,10 @@ class Backend:
     def info(self):
         return {"backend": self.kind}
 
+    def details(self):
+        """Technical lines for the status window (a person can screenshot them): what this backend knows about itself."""
+        return ["%s: %s" % (k, v) for k, v in self.info().items()]
+
     # the wheel window calls these around showing / hiding itself
     def before_show(self, win):
         pass
@@ -7076,7 +8683,7 @@ class FallbackBackend(Backend):
         self.text_args = tuple(text_args)
 
     def status(self):
-        return {"level": "warn", "text": tr(self.text_key, *self.text_args)}
+        return {"level": "warn", "text": tr(self.text_key, *self.text_args), "attention": True}
 
     def info(self):
         return {"backend": self.kind, "reason": self.reason}
@@ -7136,13 +8743,98 @@ def _install_x_error_handler(libx11):
     _X_ERR_STATE["installed"] = True
 
 
-class XConn:
-    """A second, private connection to the X server: pointer polling, XDND ownership notifications, window placement."""
+_X_DEAD = set()                 # Display pointers whose connection broke (the X server went away)
+_X_IOEXIT_KEEP = []             # the callbacks must stay alive as long as their connection
 
-    def __init__(self):
+
+_IO_HANDLER_TYPE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p)
+_X_IO_STATE = {"tried": False, "mine": False, "keep": None}
+
+
+def _take_io_error_handler(libx11):
+    """Xlib ends the whole program ITSELF (exit(1)) when a connection breaks - unless the handler for lost connections RETURNS: only
+    then is the per-display exit handler (below) asked.  That handler is shared by every X connection of the process, so it is
+    taken over only when nobody else has set one: GDK's X11 backend does, and a program that uses it ends with its X server
+    anyway.  True when a handler that returns is in place."""
+    if _X_IO_STATE["tried"]:
+        return _X_IO_STATE["mine"]
+    _X_IO_STATE["tried"] = True
+    try:
+        fn = libx11.XSetIOErrorHandler
+        fn.restype = ctypes.c_void_p
+        fn.argtypes = [_IO_HANDLER_TYPE]
+        try:
+            default = ctypes.cast(libx11._XDefaultIOError, ctypes.c_void_p).value
+        except AttributeError:
+            default = None
+        keep = _IO_HANDLER_TYPE(lambda dpy: 0)
+        prev = fn(keep)
+        if default is not None:
+            foreign = prev not in (None, 0, default)
+        else:                                                   # cannot tell by the address: go by the display GTK opened
+            disp = Gdk.Display.get_default()
+            foreign = disp is not None and "x11" in type(disp).__name__.lower()
+        if foreign:
+            if prev:
+                fn(_IO_HANDLER_TYPE(prev))                      # put the other one back
+            return False
+        _X_IO_STATE["keep"], _X_IO_STATE["mine"] = keep, True
+        return True
+    except (AttributeError, OSError, TypeError) as e:
+        dbg("io error handler", e)
+        return False
+
+
+def _install_io_exit_handler(libx11, dpy):
+    """When the connection to the X server breaks, Xlib ends the WHOLE program (exit(1)) unless told otherwise; libX11 1.7
+    and newer let a program say otherwise. The X compatibility layer (XWayland) is started and stopped by the desktop, so a
+    lost connection must never end Rumman: it is only noted here, and the user of the connection tries again later.
+    Returns False when this libX11 is too old to have that, or when the process-wide handler belongs to someone else."""
+    fn = getattr(libx11, "XSetIOErrorExitHandler", None)
+    if fn is None or not _take_io_error_handler(libx11):
+        return False
+    proto = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
+
+    def gone(d, _data):
+        _X_DEAD.add(d)
+        dbg("the X connection was lost")
+    cb = proto(gone)
+    fn.restype = None
+    fn.argtypes = [ctypes.c_void_p, proto, ctypes.c_void_p]
+    fn(dpy, cb, None)
+    _X_IOEXIT_KEEP.append(cb)
+    return True
+
+
+class XUnavailable(RuntimeError):
+    """The X libraries cannot be used here at all (missing, too old): trying again later would not help."""
+
+
+def find_x_display():
+    """The X server to talk to: $DISPLAY, or - in a Wayland session whose environment lacks it - the first X socket of this user."""
+    d = (os.environ.get("DISPLAY", "") or "").strip()
+    if d:
+        return d
+    try:
+        for name in sorted(os.listdir("/tmp/.X11-unix")):
+            if re.fullmatch(r"X\d+", name) and os.stat("/tmp/.X11-unix/" + name).st_uid == os.getuid():
+                return ":" + name[1:]
+    except OSError:
+        pass
+    return ""
+
+
+class XConn:
+    """A second, private connection to the X server: pointer polling, XDND ownership notifications, window placement.
+    `need_safe`: refuse a libX11 that would end the program when the X server goes away (see _install_io_exit_handler)."""
+
+    def __init__(self, display=None, need_safe=False):
         c = ctypes
-        self.x = c.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
-        self.xf = c.CDLL(ctypes.util.find_library("Xfixes") or "libXfixes.so.3")
+        try:
+            self.x = c.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+            self.xf = c.CDLL(ctypes.util.find_library("Xfixes") or "libXfixes.so.3")
+        except OSError as e:
+            raise XUnavailable("the X libraries are not installed (%s)" % e)
         x, xf = self.x, self.xf
         x.XOpenDisplay.restype = c.c_void_p
         x.XOpenDisplay.argtypes = [c.c_char_p]
@@ -7171,23 +8863,43 @@ class XConn:
         xf.XFixesQueryExtension.restype = c.c_int
         xf.XFixesQueryExtension.argtypes = [c.c_void_p, c.POINTER(c.c_int), c.POINTER(c.c_int)]
         xf.XFixesSelectSelectionInput.argtypes = [c.c_void_p, c.c_ulong, c.c_ulong, c.c_ulong]
-        self.dpy = x.XOpenDisplay(None)
+        x.XGetSelectionOwner.restype = c.c_ulong
+        x.XGetSelectionOwner.argtypes = [c.c_void_p, c.c_ulong]
+        self.dpy = x.XOpenDisplay(display)
         if not self.dpy:
-            raise RuntimeError("cannot open the X display")
+            raise RuntimeError("cannot open the X display %s" % (display.decode() if isinstance(display, bytes) else (display or os.environ.get("DISPLAY", "?"))))
+        self.safe = _install_io_exit_handler(x, self.dpy)
+        if need_safe and not self.safe:
+            self.x.XCloseDisplay(self.dpy)
+            self.dpy = None
+            raise XUnavailable("this libX11 is older than 1.7, or another part of the program owns the X error handling: "
+                               "a lost X connection would end the program")
         _X_ERR_STATE["mine"].add(self.dpy)
         _install_x_error_handler(x)
         self.root = x.XDefaultRootWindow(self.dpy)
         eb, er = c.c_int(), c.c_int()
         if not xf.XFixesQueryExtension(self.dpy, c.byref(eb), c.byref(er)):
-            raise RuntimeError("the X server has no XFixes extension")
+            self.close()
+            raise XUnavailable("the X server has no XFixes extension")
         self.fixes_base = eb.value
         self._ev = (c.c_long * 24)()
+
+    @property
+    def alive(self):
+        return bool(self.dpy) and self.dpy not in _X_DEAD
 
     def close(self):
         if self.dpy:
             _X_ERR_STATE["mine"].discard(self.dpy)
-            self.x.XCloseDisplay(self.dpy)
-            self.dpy = None
+            dpy, self.dpy = self.dpy, None
+            self.x.XCloseDisplay(dpy)
+            _X_DEAD.discard(dpy)
+
+    def owner(self, atom):
+        """The window that owns this selection now (0: nobody)."""
+        if not self.alive:
+            return 0
+        return int(self.x.XGetSelectionOwner(self.dpy, atom))
 
     def atom(self, name):
         return self.x.XInternAtom(self.dpy, name.encode(), 0)
@@ -7202,6 +8914,8 @@ class XConn:
     def pointer(self):
         """(x, y, modifier+button mask) of the pointer, in device pixels of the whole screen; None on failure."""
         c = ctypes
+        if not self.alive:
+            return None
         root, child = c.c_ulong(), c.c_ulong()
         rx, ry, wx, wy = c.c_int(), c.c_int(), c.c_int(), c.c_int()
         mask = c.c_uint()
@@ -7215,7 +8929,7 @@ class XConn:
         """Selection-owner notifications that arrived: list of (selection_atom, owner_window)."""
         out = []
         base = self.fixes_base
-        while self.x.XPending(self.dpy):
+        while self.alive and self.x.XPending(self.dpy):
             self.x.XNextEvent(self.dpy, ctypes.byref(self._ev))
             if self._ev[0] & 0xFFFFFFFF == (base & 0xFFFFFFFF):          # XFixesSelectionNotify = base + 0
                 n = _XFixesSelectionNotify.from_buffer(self._ev)
@@ -7601,11 +9315,249 @@ def layer_shell_install_hint():
     return ""
 
 
+def _env_float(name, default):
+    try:
+        v = float(os.environ.get(name, ""))
+        return v if v > 0 else default
+    except ValueError:
+        return default
+
+
+class DragWatcher:
+    """Tells that a file drag has BEGUN anywhere on the screen - also while the pointer is over another program's window.
+
+    A Wayland program is never told about a drag that is not over its own windows. But the desktop's X compatibility
+    layer (XWayland) is told, and it passes the news on in the old X way: whoever drags takes the "XdndSelection" - the desktop
+    itself does so for a drag that starts in a Wayland program (KDE Plasma's KWin does it the moment the drag starts; GNOME's
+    Mutter too). The X server announces such a change to anyone who asks (the XFixes extension), so a plain X connection
+    that does nothing else is enough: no window, no pointer reading. (Sway/Hyprland-style compositors take the selection only
+    when the drag reaches an X window, so there this stays quiet and the strip still works the old way.)
+
+    The END of a drag is the harder half. GNOME and X11 programs let go of the selection when the drag is over (an event, and
+    what is learned from it is remembered per owner). KDE's KWin never does: it keeps the selection until the next drag. For
+    an owner that has never announced an end, a drag is therefore given up on after STALE_S seconds without a sign of it
+    (LEAVE_S after the drag was on our circle and left again), and whoever knows better calls finish() (a drop on our wheel).
+    The numbers can be changed with RUMMAN_DRAG_STALE_S / _LEAVE_S / _SAFETY_S (for tests and for hunting problems)."""
+    STALE_S = _env_float("RUMMAN_DRAG_STALE_S", 7.0)
+    LEAVE_S = _env_float("RUMMAN_DRAG_LEAVE_S", 3.0)
+    SAFETY_S = _env_float("RUMMAN_DRAG_SAFETY_S", 120.0)       # even an owner that announces the end is not waited for forever
+    RETRY_S = (2.0, 5.0, 15.0, 30.0, 60.0)                     # after a lost or refused connection
+
+    def __init__(self, on_begin, on_end, on_change=None, log=None):
+        self.on_begin, self.on_end, self.on_change = on_begin, on_end, on_change
+        self.log = log or (lambda text: None)
+        self.state = "off"                  # off | connecting | on | failed
+        self.reason = ""
+        self.display = ""
+        self.active = False                 # a drag is on
+        self.owner = 0
+        self.clean_owners = set()           # owners that have announced the end of a drag at least once
+        self.begins = self.ends = self.timeouts = self.connects = self.retries = 0
+        self.last_begin = 0.0
+        self.conn = None
+        self.xdnd = 0
+        self.stopped = True
+        self._gen = 0
+        self._io = self._poll = self._timer = self._retry_id = 0
+
+    # ----------------------------------------------------------------------------- connecting --
+    def start(self):
+        self.stopped = False
+        if self.state in ("connecting", "on"):
+            return
+        disp = find_x_display()
+        if not disp:
+            self._fail("no X server to ask: DISPLAY is not set and no X socket was found", retry=False)
+            return
+        self.display = disp
+        self.state, self.reason = "connecting", ""
+        self._gen += 1
+        threading.Thread(target=self._connect, args=(disp, self._gen), name="rumman-xconn", daemon=True).start()
+        self._changed()
+
+    def _connect(self, disp, gen):
+        """(a worker thread) The desktop may start its X server only now, which can take a moment: not in the main loop."""
+        conn, err, permanent = None, "", False
+        try:
+            conn = XConn(disp.encode(), need_safe=True)
+            conn.xdnd = conn.atom("XdndSelection")
+            conn.watch_selection(conn.xdnd)
+        except XUnavailable as e:
+            err, permanent = str(e), True
+        except Exception as e:
+            err = str(e) or e.__class__.__name__
+        if err and conn is not None:
+            conn.close()
+            conn = None
+        GLib.idle_add(self._connected, conn, err, permanent, gen)
+
+    def _connected(self, conn, err, permanent, gen):
+        if self.stopped or gen != self._gen:
+            if conn is not None:
+                conn.close()
+            return False
+        if conn is None:
+            self._fail(err or "cannot connect", retry=not permanent)
+            return False
+        self.conn, self.xdnd = conn, conn.xdnd
+        self.state, self.reason, self.retries = "on", "", 0
+        self.connects += 1
+        self._io = GLib.io_add_watch(conn.fd(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self._on_fd)
+        self._poll = GLib.timeout_add(500, self._on_poll)            # (a wake-up that was missed costs half a second at most)
+        self.log("drag watcher: connected to %s%s" % (self.display, "" if conn.safe else " (without loss protection)"))
+        self._changed()
+        return False
+
+    def _fail(self, reason, retry):
+        self._close_conn()
+        self.state, self.reason = "failed", reason
+        self.log("drag watcher: %s%s" % (reason, "; trying again later" if retry else ""))
+        if self.active:
+            self.finish("x-lost")
+        if retry and not self.stopped:
+            delay = self.RETRY_S[min(self.retries, len(self.RETRY_S) - 1)]
+            self.retries += 1
+            self._retry_id = GLib.timeout_add(int(delay * 1000), self._retry)
+        self._changed()
+
+    def _retry(self):
+        self._retry_id = 0
+        if not self.stopped:
+            self.start()
+        return False
+
+    def _close_conn(self):
+        for attr in ("_io", "_poll"):
+            sid = getattr(self, attr)
+            if sid:
+                GLib.source_remove(sid)
+                setattr(self, attr, 0)
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+
+    def stop(self):
+        self.stopped = True
+        self._gen += 1
+        self._disarm()
+        if self._retry_id:
+            GLib.source_remove(self._retry_id)
+            self._retry_id = 0
+        self._close_conn()
+        self.active = False
+        self.state, self.reason = "off", ""
+        self._changed()
+
+    # -------------------------------------------------------------------------------- events --
+    def _on_fd(self, fd, cond):
+        self._pump()
+        if self.conn is None:
+            self._io = 0
+            return False
+        return True
+
+    def _on_poll(self):
+        self._pump()
+        if self.conn is None:
+            self._poll = 0
+            return False
+        return True
+
+    def _pump(self):
+        c = self.conn
+        if c is None:
+            return
+        try:
+            events = c.events()
+        except Exception as e:
+            self._fail("reading from the X server failed: %s" % e, retry=True)
+            return
+        for sel, owner in events:
+            if sel == self.xdnd:
+                self._owner_event(int(owner))
+        if not c.alive:
+            self._fail("the connection to the X server was lost (the desktop restarted its X compatibility layer?)", retry=True)
+
+    def _owner_event(self, owner):
+        if owner:
+            self.begins += 1
+            self.last_begin = time.time()
+            self.owner = owner
+            self.active = True
+            clean = owner in self.clean_owners
+            self._arm(self.SAFETY_S if clean else self.STALE_S)
+            self.log("drag begins (owner %#x, %s)" % (owner, "this owner has announced an end before" if clean else "end not announced yet"))
+            self._call(self.on_begin)
+            self._changed()
+        elif self.active:
+            self.ends += 1
+            self.clean_owners.add(self.owner)
+            self.log("drag over (announced)")
+            self.finish("announced")
+
+    # ---------------------------------------------------------------------------- the timer --
+    def _arm(self, secs):
+        self._disarm()
+        self._timer = GLib.timeout_add(int(secs * 1000), self._expired)
+
+    def _disarm(self):
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+
+    def _expired(self):
+        self._timer = 0
+        if self.active:
+            self.timeouts += 1
+            self.log("drag given up on (no end announced)")
+            self.finish("timeout")
+        return False
+
+    def hold(self, on):
+        """Our own window is being dragged over (True) or the drag left it (False): the first stops the clock."""
+        if not self.active:
+            return
+        if on:
+            self._disarm()
+        else:
+            self._arm(self.SAFETY_S if self.owner in self.clean_owners else self.LEAVE_S)
+
+    def finish(self, why):
+        """The drag is over (announced, given up on, or a drop was seen by someone who knows)."""
+        self._disarm()
+        if not self.active:
+            return
+        self.active = False
+        self._call(self.on_end, why)
+        self._changed()
+
+    # ------------------------------------------------------------------------------- helpers --
+    def _call(self, fn, *args):
+        try:
+            if fn:
+                fn(*args)
+        except Exception:
+            log_error("drag watcher callback: %s" % traceback.format_exc())
+
+    def _changed(self):
+        self._call(self.on_change)
+
+    def info(self):
+        return {"state": self.state, "reason": self.reason, "display": self.display, "active": self.active,
+                "begins": self.begins, "announced_ends": self.ends, "gave_up": self.timeouts, "connects": self.connects,
+                "clean_owners": len(self.clean_owners)}
+
+
 class EdgeBackend(Backend):
     """Wayland desktops that have layer-shell but no way to see a drag from outside (KDE Plasma, Sway, Hyprland, labwc,
     COSMIC ...): a thin strip on the edge of every screen receives the drag itself. A file held on it for a moment makes
-    that same window grow into the wheel (see EdgeWheelWindow)."""
+    that same window grow into the wheel (see EdgeWheelWindow).
+
+    Where the X compatibility layer reports drags (see DragWatcher), the strip does more: as soon as ANY file drag starts,
+    it pops out into a circle with a "+"; a file held over the circle opens the wheel; when the drag ends elsewhere the circle
+    goes back into the strip."""
     kind = "edge"
+    CHECK_MS = 1500
 
     def __init__(self, app):
         super().__init__(app)
@@ -7613,9 +9565,14 @@ class EdgeBackend(Backend):
         self.windows = []
         self.current = None
         self.error = ""
+        self.watcher = None
+        self.problems = []              # what a check of the strips found wrong (shown in the technical details)
+        self.checked = False
+        self._pass = 0
         self._model = None
         self._model_id = 0
         self._sync_id = 0
+        self._check_id = 0
 
     def start(self):
         try:
@@ -7627,14 +9584,21 @@ class EdgeBackend(Backend):
             self._model = disp.get_monitors()
             self._model_id = self._model.connect("items-changed", lambda *a: self._schedule_sync())
             self._sync()
+            self.watcher = DragWatcher(self._drag_begin, self._drag_end, self._changed, self.app.event)
+            if SETTINGS.get("global_drag"):
+                self.watcher.start()
         except Exception as e:
             self.error = str(e)
             log_error("edge backend: %s" % traceback.format_exc())
 
     def stop(self):
-        if self._sync_id:
-            GLib.source_remove(self._sync_id)
-            self._sync_id = 0
+        for attr in ("_sync_id", "_check_id"):
+            sid = getattr(self, attr)
+            if sid:
+                GLib.source_remove(sid)
+                setattr(self, attr, 0)
+        if self.watcher is not None:
+            self.watcher.stop()
         if self._model is not None and self._model_id:
             try:
                 self._model.disconnect(self._model_id)
@@ -7642,6 +9606,39 @@ class EdgeBackend(Backend):
                 pass
             self._model_id = 0
         self._drop_windows()
+
+    # ---- the drag as the watcher sees it ----
+    def _drag_begin(self):
+        for w in self.windows:
+            w.peek()
+
+    def _drag_end(self, why):
+        for w in self.windows:
+            w.unpeek(why)
+
+    def drag_active(self):
+        return bool(self.watcher is not None and self.watcher.active)
+
+    def drag_hold(self, on):
+        """A strip window has the drag over it (True) / lost it (False)."""
+        if self.watcher is not None:
+            self.watcher.hold(on)
+
+    def drag_over(self, why):
+        """A strip window saw the drop: the drag is over, whatever the watcher has not heard yet."""
+        if self.watcher is not None:
+            self.watcher.finish(why)
+
+    def apply_global(self):
+        """The user switched 'circle on any drag' on or off."""
+        if self.watcher is None:
+            return
+        if SETTINGS.get("global_drag"):
+            self.watcher.start()
+        else:
+            self.watcher.stop()
+            self._drag_end("switched off")
+        self._changed()
 
     def _drop_windows(self):
         for w in self.windows:
@@ -7672,7 +9669,49 @@ class EdgeBackend(Backend):
             except Exception:
                 log_error("edge strip on screen %d: %s" % (i, traceback.format_exc()))
         self.app.event("edge: %d strip(s) on the %s edge" % (len(self.windows), current_edge()))
+        if self.drag_active():
+            for w in self.windows:
+                w.peek()
+        self.checked = False
+        self._pass = 0
+        if self._check_id:
+            GLib.source_remove(self._check_id)
+        self._check_id = GLib.timeout_add(self.CHECK_MS, self._check_strips)
         self._changed()
+
+    CHECK_AGAIN_MS = (3000, 5000)         # a slow machine (a virtual one, say) may need seconds to place a window: look again
+
+    def _check_strips(self):
+        """Did the desktop really give every strip the place and size we asked for? (A layer-shell library that does not
+        fit this GTK, or a desktop that handles layer surfaces differently, shows as strips that are mapped but wrong.)
+        Something wrong is only reported when it is still wrong after the last of up to three looks."""
+        self._check_id = 0
+        problems = []
+        busy = False
+        for i, w in enumerate(self.windows):
+            what = w.check()
+            if what is None:
+                busy = True
+            elif what:
+                problems.append("screen %d: %s" % (i + 1, what))
+        self._pass += 1
+        again = None
+        if problems and self._pass <= len(self.CHECK_AGAIN_MS):
+            again = self.CHECK_AGAIN_MS[self._pass - 1]
+        elif busy and self._pass <= 1:                      # a circle or a wheel was out just then: look again in a while
+            again = 4000
+        if again is not None:
+            self._check_id = GLib.timeout_add(again, self._check_strips)
+            return False
+        self.problems = problems
+        self.checked = True
+        for t in self.problems:
+            log_error("strip check: " + t)
+            self.app.event("strip check: " + t)
+        if not self.problems and self.windows:
+            self.app.event("strip check: ok (%d strip(s))" % len(self.windows))
+        self._changed()
+        return False
 
     def apply_edge(self):
         """The user chose another edge in the status window."""
@@ -7686,14 +9725,58 @@ class EdgeBackend(Backend):
 
     def status(self):
         if self.error:
-            return {"level": "bad", "text": self.error}
+            return {"level": "bad", "text": self.error, "attention": True}
         if not self.windows:
-            return {"level": "warn", "text": tr("st_mode_other")}
-        return {"level": "ok", "text": tr("st_mode_edge", tr("edge_" + current_edge()))}
+            return {"level": "warn", "text": tr("st_mode_other"), "attention": True}
+        edge = tr("edge_" + current_edge())
+        if self.problems:
+            return {"level": "warn", "text": tr("st_mode_edge_odd", edge), "attention": True}
+        w = self.watcher
+        if w is not None and w.state == "on":
+            return {"level": "ok", "text": tr("st_mode_edge_dock", edge)}
+        text = tr("st_mode_edge", edge)
+        if SETTINGS.get("global_drag") and w is not None and w.state == "failed":
+            return {"level": "ok", "text": text + " " + tr("st_detect_off"), "attention": True}     # the circle was wanted but cannot come by itself here
+        return {"level": "ok", "text": text}
 
     def info(self):
-        return {"backend": self.kind, "layer_shell": self.shell.version() if self.shell else "-", "library": LAYER_LIB_NAME,
-                "edge": current_edge(), "strips": len(self.windows), "error": self.error}
+        out = {"backend": self.kind, "layer_shell": self.shell.version() if self.shell else "-", "library": LAYER_LIB_NAME,
+               "edge": current_edge(), "strips": len(self.windows), "error": self.error, "strip_problems": self.problems,
+               "checked": self.checked}
+        if self.watcher is not None:
+            out["drag_watcher"] = self.watcher.info()
+        return out
+
+    def details(self):
+        """The technical lines of the status window: what a person can screenshot when it does not work."""
+        lines = []
+        try:
+            lines.append("layer-shell library: %s (version %s)" % (LAYER_LIB_NAME, self.shell.version() if self.shell else "?"))
+            lines.append("the desktop offers layer-shell: %s" % ("yes" if self.shell and self.shell.supported() else "NO"))
+        except Exception as e:
+            lines.append("layer-shell: %s" % e)
+        shown = len(self.windows)
+        lines.append("strips: %d on the %s edge%s" % (shown, current_edge(), "" if self.checked else "  (checking ...)"))
+        for t in self.problems:
+            lines.append("  PROBLEM  " + t)
+        if self.checked and not self.problems and shown:
+            lines.append("  placed and sized as asked: yes")
+        w = self.watcher
+        if not SETTINGS.get("global_drag"):
+            lines.append("drag detection: switched off in the settings")
+        elif w is None:
+            lines.append("drag detection: not started")
+        elif w.state == "on":
+            lines.append("drag detection: on (X server %s)" % w.display)
+            lines.append("  drags seen: %d   ended by an announcement: %d   given up on: %d%s" % (
+                w.begins, w.ends, w.timeouts, "   <-- a drag is on now" if w.active else ""))
+            if w.begins == 0:
+                lines.append("  (none yet: start dragging a file; if the circle never comes, this desktop does not announce drags)")
+        elif w.state == "connecting":
+            lines.append("drag detection: connecting to the X server %s ..." % w.display)
+        else:
+            lines.append("drag detection: OFF - %s" % (w.reason or "not started"))
+        return lines
 
 
 def _edge_or_explain(app):
@@ -7805,6 +9888,10 @@ def collect_report(app=None):
         add("gdk display: none")
     if app is not None and app.backend is not None:
         add("backend: %s %s" % (app.backend.kind, json.dumps(app.backend.info(), ensure_ascii=False)))
+        try:
+            add("backend details:\n  " + "\n  ".join(app.backend.details()))
+        except Exception as e:
+            add("backend details failed: %s" % e)
     else:
         be = None
         try:
@@ -7829,6 +9916,23 @@ def collect_report(app=None):
         add("helper on the bus: %s" % _dbus_name_owned(SHELL_BUS_NAME))
         if _dbus_name_owned(SHELL_BUS_NAME):
             add("helper says: %s" % _shell_info())
+    if app is None:                    # the service that runs elsewhere tells what it sees through its state file
+        try:
+            st = read_state()
+            if st is None:
+                add("service state file: none (no service has run here, or it ended cleanly)")
+            else:
+                alive = pid_alive(st.get("pid"))
+                add("service state file: process %s (%s), version %s, written %.0f s ago" % (
+                    st.get("pid"), "running" if alive else "NOT RUNNING - an old file", st.get("version"),
+                    time.time() - float(st.get("written") or 0)))
+                if alive:
+                    for ln in st.get("details") or []:
+                        add("  " + str(ln))
+                    if st.get("error"):
+                        add("  state error: %s" % st["error"])
+        except Exception as e:
+            add("service state file: unreadable (%s)" % e)
     owned = _dbus_name_owned(APP_ID)
     add("app on the bus: %s" % owned)
     if owned:
@@ -7850,14 +9954,27 @@ def collect_report(app=None):
     add("-- installation --")
     try:
         ip = install_paths()
+        sys_paths = {
+            "launcher": "/usr/bin/rumman",
+            "app": "/usr/share/rumman/rumman.py",
+            "desktop": "/usr/share/applications/io.github.Rumman.desktop",
+            "autostart": "/etc/xdg/autostart/io.github.Rumman.service.desktop",
+        }
+        using_system = not os.path.exists(ip["app"]) and os.path.exists(sys_paths["app"])
+        active_paths = sys_paths if using_system else ip
         for key, label in (("launcher", "launcher"), ("app", "program"), ("desktop", "menu entry"), ("autostart", "autostart")):
-            path = ip[key]
-            state = "ok" if os.path.exists(path) else "MISSING"
-            if state == "ok" and key == "launcher" and not os.access(path, os.X_OK):
+            path = active_paths[key]
+            if os.path.exists(path):
+                state = "ok (system)" if using_system else "ok"
+            elif using_system and key == "autostart":
+                state = "managed by extension"
+            else:
+                state = "MISSING"
+            if state.startswith("ok") and key == "launcher" and not os.access(path, os.X_OK):
                 state = "NOT EXECUTABLE"
             add("%-11s %s  [%s]" % (label + ":", short_home(path), state))
-        add("installed version: %s   (this report: %s)" % (_file_version(ip["app"]) or "?", APP_VERSION))
-        fields = _entry_fields(ip["desktop"])
+        add("installed version: %s   (this report: %s)" % (_file_version(active_paths["app"]) or "?", APP_VERSION))
+        fields = _entry_fields(active_paths["desktop"])
         if fields:
             add("menu entry runs: %s" % fields[1])
         for path, why in stale_menu_entries():
@@ -7865,8 +9982,11 @@ def collect_report(app=None):
     except Exception as e:
         add("installation check failed: %s" % e)
     tools = []
-    for t in ("ffmpeg", "ffprobe", "magick", "convert", "7zz", "7z", "pdftoppm", "gs", "qpdf", "soffice", "pandoc"):
-        tools.append("%s=%s" % (t, shutil.which(t) or "-"))
+    for t in ("ffmpeg", "ffprobe", "magick", "convert", "pngquant", "7zz", "7z", "pdftoppm", "gs", "qpdf", "soffice", "pandoc"):
+        if t == "soffice":
+            tools.append("soffice=%s" % (Tools.soffice() or "-"))
+        else:
+            tools.append("%s=%s" % (t, shutil.which(t) or "-"))
     add("tools: " + "  ".join(tools))
     fc = _run_text(["fc-list", ":lang=ar", "family"], 4)
     add("arabic fonts: IBM Plex Sans Arabic=%s  Reem Kufi=%s" % ("IBM Plex Sans Arabic" in fc, "Reem Kufi" in fc))
@@ -7945,6 +10065,31 @@ class EventLog:
             pass
 
 
+def state_path():
+    """~/.cache/rumman/state.json: what the running background service sees right now (see RummanApp.write_state)."""
+    return os.path.join(GLib.get_user_cache_dir(), "rumman", "state.json")
+
+
+def read_state():
+    """The state file of the background service, or None."""
+    try:
+        with open(state_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def demo_dir():
     base = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser("~")
     return os.path.join(base, "Rumman")
@@ -8007,6 +10152,8 @@ class RummanApp(Gtk.Application):
         self.status = None
         self.problem = None
         self.events = EventLog()
+        self.started_at = time.time()
+        self._state_id = 0
 
     # ------------------------------------------------------------ lifecycle --
     def do_handle_local_options(self, options):
@@ -8040,11 +10187,19 @@ class RummanApp(Gtk.Application):
         self._add_action("wheel-cycle", lambda a, v: self.backend_wheel_cycle(v.get_uint32() if v else 0), "u")
         self._add_action("drag-end", lambda a, v: self.backend_drag_end(v.get_uint32() if v else 0), "u")
         self.set_accels_for_action("app.quit", ["<Primary>q"])
+        _sig_add = None
+        try:
+            gi.require_version("GLibUnix", "2.0")
+            from gi.repository import GLibUnix as _GLibUnix
+            _sig_add = _GLibUnix.signal_add
+        except Exception:
+            _sig_add = getattr(GLib, "unix_signal_add", None)
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            try:
-                GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self._on_signal)
-            except Exception:
-                pass
+            if _sig_add is not None:
+                try:
+                    _sig_add(GLib.PRIORITY_DEFAULT, sig, self._on_signal)
+                except Exception:
+                    pass
         self.hold()                            # a service: it stays until "Stop the service" / logout
         if self.service_only:
             # GLib sends a fresh process an "activate" of its own before its main loop runs; that is not a request to open a
@@ -8065,6 +10220,7 @@ class RummanApp(Gtk.Application):
             self.backend = FallbackBackend(self, "start-up failed: %s" % tb.strip().splitlines()[-1])
             self.backend.on_change = self._backend_changed
         self.event("started: backend=%s %s" % (self.backend.kind, json.dumps(self.backend.info(), ensure_ascii=False)))
+        self.write_state()
         if self.autostarted and isinstance(self.backend, FallbackBackend):
             # nothing can be watched on this desktop yet: do not sit in the background for nothing
             self.event("autostart: nothing to watch here, leaving")
@@ -8160,6 +10316,7 @@ class RummanApp(Gtk.Application):
             pass
         if self.backend is not None:
             self.backend.stop()
+        self.remove_state()
         Gtk.Application.do_shutdown(self)
 
     def quit_app(self):
@@ -8232,6 +10389,51 @@ class RummanApp(Gtk.Application):
     def _backend_changed(self):
         if self.status is not None:
             self.status.refresh()
+        self.schedule_state()
+
+    # ---------------------------------------------------------------- state file --
+    def schedule_state(self):
+        """Write the state file soon (a burst of changes makes one write)."""
+        if not self._state_id:
+            self._state_id = GLib.timeout_add(300, self._state_later)
+
+    def _state_later(self):
+        self._state_id = 0
+        self.write_state()
+        return False
+
+    def write_state(self):
+        """~/.cache/rumman/state.json: what this running program sees (backend, strips, drag detection).  The installer reads it
+        to tell whether the strip is on the screen; `rumman --diagnose` prints it for a service that runs elsewhere."""
+        be = self.backend
+        data = {"version": APP_VERSION, "pid": os.getpid(), "started": self.started_at, "written": time.time(),
+                "service": self.service_only, "backend": be.kind if be is not None else "none"}
+        try:
+            data["info"] = be.info() if be is not None else {}
+            data["details"] = be.details() if be is not None else []
+        except Exception as e:
+            data["error"] = "%s: %s" % (e.__class__.__name__, e)
+        try:
+            path = state_path()
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = "%s.%d.tmp" % (path, os.getpid())
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1, default=str)
+            os.replace(tmp, path)
+        except Exception as e:
+            dbg("write_state", e)
+
+    def remove_state(self):
+        """The program ends: its state file goes with it (unless a newer program has written its own meanwhile)."""
+        if self._state_id:
+            GLib.source_remove(self._state_id)
+            self._state_id = 0
+        try:
+            st = read_state()
+            if st is not None and st.get("pid") == os.getpid():
+                os.remove(state_path())
+        except OSError:
+            pass
 
     def show_wheel_for(self, paths):
         paths = [p for p in paths if p and os.path.lexists(p)]
@@ -8287,7 +10489,7 @@ class RummanApp(Gtk.Application):
         opts = SETTINGS.snapshot()
         opts.update(overrides or {})
         if "level" not in opts:                       # no options page: the level chosen in the settings (if any)
-            dl = default_level(act.op, "", act.op != "pdf-same")
+            dl = default_level(act.op, "", act.op not in ("pdf-same", "doc-same"))
             if dl:
                 opts["level"] = dl
         groups = [list(files)] if act.batch else [[f] for f in files]
@@ -8613,10 +10815,129 @@ def stale_menu_entries():
     return out
 
 
+def start_wanted():
+    """Does the installer start the new background service right away?  Yes in a graphical session (it is what the person
+    installed it for: the strip should be on the screen when the installer ends); RUMMAN_NO_START=1 says no."""
+    if (os.environ.get("RUMMAN_NO_START", "") or "").strip() not in ("", "0"):
+        return False
+    return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+
+
+def state_settled(st):
+    """Has the service finished looking at this desktop (the strips are placed and checked, the drag detection has an answer)?"""
+    if not st:
+        return False
+    if st.get("backend") != "edge":
+        return True
+    info = st.get("info") or {}
+    if info.get("error"):
+        return True
+    if not info.get("strips") or not info.get("checked"):
+        return False
+    dw = info.get("drag_watcher")
+    return not dw or dw.get("state") != "connecting"
+
+
+def _file_size(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def _text_since(path, offset, n):
+    """The last n lines written to a log after `offset` (all of it when the file was replaced by a shorter one meanwhile)."""
+    try:
+        with open(path, "rb") as f:
+            if offset <= os.path.getsize(path):
+                f.seek(offset)
+            data = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return "(none)"
+    return "\n".join(data.splitlines()[-n:]).rstrip() or "(empty)"
+
+
+def describe_service_state(st, exit_code=None, since=None):
+    """The lines the installer prints about the service it has just started, in plain English (a pure function of the state
+    file, so the tests can feed it every case).  `st` is None when the service never reported back; `since` maps the log
+    names to the sizes they had before it started, so that only what the service wrote itself is shown."""
+    if not st:
+        cache = os.path.join(GLib.get_user_cache_dir(), "rumman")
+        out = ["Rumman was started, but it has not reported back." if exit_code is None else
+               "Rumman stopped right after it was started (exit code %s)." % exit_code]
+        for label, name in (("what it printed", "stderr.log"), ("its error log", "log.txt")):
+            path = os.path.join(cache, name)
+            text = _text_since(path, since.get(name, 0), 8) if since is not None else _tail(path, 8)
+            if text not in ("(none)", "(empty)"):
+                out.append("  %s:" % label)
+                out += ["    " + ln for ln in text.splitlines()]
+        out.append("  Run  rumman --diagnose  and send me what it prints.")
+        return out
+    be, info = st.get("backend"), st.get("info") or {}
+    out = ["Rumman is running in the background now (process %s)." % st.get("pid")]
+    if be == "edge":
+        n, edge = int(info.get("strips") or 0), info.get("edge") or "right"
+        dw = info.get("drag_watcher")
+        if info.get("error"):
+            out.append("  The strip on the screen edge could not start: %s" % info["error"])
+        elif n < 1:
+            out.append("  No screen was found to put the strip on.")
+        else:
+            out.append("  A thin burgundy line now sits in the middle of the %s edge of %s." % (
+                edge, "the screen" if n == 1 else "each of the %d screens" % n))
+            for problem in info.get("strip_problems") or []:
+                out.append("  PROBLEM: the desktop did not place it as asked - %s" % problem)
+            if dw is None:
+                out.append("  Circle on any drag: switched off in the settings. Drag a file onto the line and hold it there for a moment.")
+            elif dw.get("state") == "on":
+                out.append("  Start dragging ANY file: the line pops out into a circle with a +. Hold the file over the circle for the wheel.")
+            elif dw.get("state") == "connecting":
+                out.append("  Drag detection is still starting. Drag a file onto the line and hold it there for a moment.")
+            else:
+                out.append("  The circle cannot come by itself on this desktop (%s)." % (dw.get("reason") or "no reason given"))
+                out.append("  The line still works: drag a file onto it and hold it there for a moment.")
+    elif be == "x11":
+        out.append("  X11 desktop: hold Shift while dragging a file - the wheel opens under the pointer.")
+    elif be == "gnome":
+        out.append("  GNOME: hold Shift while dragging a file. This needs the helper extension; it starts with your next login.")
+    else:
+        out.append("  This desktop cannot be watched yet%s." % ((": " + info["reason"]) if info.get("reason") else ""))
+        out.append("  Right-click a file, choose Open With, then Rumman: the same wheel opens.")
+    out.append("  Not as described?  Open Rumman from the menu and press 'Technical details', or run:  rumman --diagnose")
+    return out
+
+
+def start_service_and_report(launcher, wait_s=12.0):
+    """Start the background service now - otherwise nothing is on the screen until the next login or the first click on the
+    menu entry - and say what it found, once it has looked at this desktop."""
+    cache = os.path.join(GLib.get_user_cache_dir(), "rumman")
+    since = {name: _file_size(os.path.join(cache, name)) for name in ("stderr.log", "log.txt")}
+    try:
+        proc = subprocess.Popen([launcher, "--service"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True, close_fds=True)
+    except OSError as e:
+        print("\ncould not start Rumman now: %s\n  open it from the applications menu." % e)
+        return False
+    st = None
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end:
+        time.sleep(0.25)
+        cur = read_state()
+        st = cur if cur and cur.get("pid") == proc.pid else None
+        if state_settled(st) or proc.poll() is not None:
+            break
+    print()
+    for line in describe_service_state(st, proc.poll(), since):
+        print(line)
+    return st is not None
+
+
 def install_all():
     p = install_paths()
+    starting = start_wanted()
     if stop_running_service():
-        print("stopped the Rumman that was running in the background (the new one starts when you open it)")
+        print("stopped the Rumman that was running in the background (%s)" % (
+            "the new one is started below" if starting else "the new one starts when you open it"))
     here = os.path.abspath(__file__)
     esc = lambda s: '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
     try:
@@ -8665,9 +10986,9 @@ def install_all():
         if LAYER_LIB is None:
             hint = layer_shell_install_hint()
             print("\nThis Wayland desktop shows the wheel through a thin strip on the screen edge. For that it needs the small library "
-                  "gtk4-layer-shell, which is not installed yet.\n  install it with:  %s\nthen open Rumman again." %
+                  "gtk4-layer-shell, which is not installed yet.\n  install it with:  %s\nthen run the installer again." %
                   (hint or "(your distribution's package named gtk4-layer-shell)"))
-        else:
+        elif not starting:
             print("\nThis Wayland desktop: Rumman shows a thin strip on the screen edge. Drag a file there and hold it for a moment.")
     for cmd in (["update-desktop-database", os.path.dirname(p["desktop"])],
                 ["gtk-update-icon-cache", "-f", "-t", os.path.join(GLib.get_user_data_dir(), "icons", "hicolor")]):
@@ -8675,11 +10996,15 @@ def install_all():
             subprocess.run(cmd, capture_output=True, timeout=20)
         except Exception:
             pass
+    if starting:
+        start_service_and_report(p["launcher"])
     return 0
 
 
 def uninstall_all():
     p = install_paths()
+    if stop_running_service():
+        print("stopped the Rumman that was running in the background")
     for key in ("launcher", "desktop", "icon", "autostart", "metainfo"):
         try:
             os.remove(p[key])
