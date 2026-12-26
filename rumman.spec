@@ -1,5 +1,5 @@
 Name:           rumman
-Version:        %{?pkg_version}%{!?pkg_version:1.1.0}
+Version:        %{?pkg_version}%{!?pkg_version:1.1.1}
 Release:        1
 Summary:        Rumman (رُمّان) — Drag. Drop. Done. File Converter & Compressor
 License:        GPL-3.0-or-later
@@ -54,6 +54,7 @@ install -D -m 0644 usr/share/icons/hicolor/scalable/apps/io.github.Rumman.svg %{
 install -D -m 0644 usr/share/icons/hicolor/scalable/apps/rumman.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rumman.svg
 install -d -m 0755 %{buildroot}%{_datadir}/rumman
 install -m 0644 usr/share/rumman/rumman.py %{buildroot}%{_datadir}/rumman/rumman.py
+install -m 0644 usr/share/rumman/rumman_i18n.py %{buildroot}%{_datadir}/rumman/rumman_i18n.py
 
 install -d -m 0755 %{buildroot}%{_datadir}/gnome-shell/extensions/rumman-helper@rumman.app
 cp -a usr/share/gnome-shell/extensions/rumman-helper@rumman.app/* \

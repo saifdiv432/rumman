@@ -138,6 +138,72 @@ class TestRummanPackagingAndDesktopSafety(unittest.TestCase):
             self.assertIn("info.date_time[0] >= 1980", src_code)
             self.assertIn("GLibUnix", src_code)
 
+    def test_18_language_localization_and_rtl(self):
+        import re
+        expected_langs = (
+            "en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it",
+            "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk",
+        )
+        self.assertEqual(set(rumman.SUPPORTED_LANGS), set(expected_langs))
+        self.assertEqual(set(rumman.STRINGS.keys()), set(expected_langs))
+        self.assertEqual(set(rumman.META.keys()), set(expected_langs))
+        self.assertEqual({c for c, _ in rumman.LANGUAGE_NAMES}, set(expected_langs))
+
+        en = rumman.STRINGS["en"]
+        ph_re = re.compile(r"\{[0-9]+\}")
+        for lang in expected_langs:
+            d = rumman.STRINGS[lang]
+            self.assertEqual(set(d.keys()), set(en.keys()), f"Key mismatch for {lang}")
+            for k, en_v in en.items():
+                v = d[k]
+                if isinstance(en_v, (list, tuple)):
+                    self.assertIsInstance(v, (list, tuple), f"{lang}.{k} must be plural list/tuple")
+                    expected_len = 6 if lang == "ar" else (3 if lang == "ru" else 2)
+                    self.assertEqual(len(v), expected_len, f"{lang}.{k} wrong plural length")
+                    for n in (0, 1, 2, 3, 5, 11, 21, 100):
+                        idx = rumman._plural_index(lang, n)
+                        self.assertTrue(0 <= idx < len(v), f"{lang}.{k} idx {idx} out of range for n={n}")
+                        form = v[idx]
+                        formatted = form.format(n) if "{0}" in form else form
+                        self.assertIsInstance(formatted, str)
+                else:
+                    self.assertIsInstance(v, str, f"{lang}.{k} must be str")
+                    self.assertTrue(v.strip(), f"{lang}.{k} must not be empty")
+                    self.assertEqual(
+                        set(ph_re.findall(v)),
+                        set(ph_re.findall(en_v)),
+                        f"Placeholder mismatch in {lang}.{k}",
+                    )
+
+        # Verify prs / fa_AF -> fa mapping and fallback -> en
+        orig_lang = rumman.LANG
+        try:
+            for alias in ("prs", "prs_AF.UTF-8", "fa_AF", "fa-AF.UTF-8"):
+                rumman.set_language(alias)
+                self.assertEqual(rumman.LANG, "fa", f"Alias {alias} did not map to fa")
+                self.assertTrue(rumman.is_rtl())
+            for rtl_code in ("ar", "ur", "fa", "ps"):
+                rumman.set_language(rtl_code)
+                self.assertTrue(rumman.is_rtl(), f"{rtl_code} must be RTL")
+                self.assertTrue(rumman.ltr("test").startswith("\u2068"))
+            for rtl_extra in ("he", "prs"):
+                self.assertTrue(rumman.is_rtl(rtl_extra), f"{rtl_extra} must be RTL")
+            for ltr_code in ("en", "fr", "es", "de", "tr", "ru", "pt", "it", "zh", "hi", "ms", "id", "uz", "tk"):
+                rumman.set_language(ltr_code)
+                self.assertFalse(rumman.is_rtl(), f"{ltr_code} must be LTR")
+            rumman.set_language("xx_UNKNOWN")
+            self.assertEqual(rumman.LANG, "en")
+        finally:
+            rumman.LANG = orig_lang
+
+        # Verify .desktop file has all 18 locales
+        with open(os.path.join(REPO_ROOT, "usr/share/applications/io.github.Rumman.desktop"), "r", encoding="utf-8") as fp:
+            desk = fp.read()
+        for loc in ("ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh_CN", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"):
+            self.assertIn(f"Name[{loc}]=", desk)
+            self.assertIn(f"GenericName[{loc}]=", desk)
+            self.assertIn(f"Comment[{loc}]=", desk)
+
 
 if __name__ == "__main__":
     unittest.main()

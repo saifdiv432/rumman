@@ -146,12 +146,20 @@ IN_FLATPAK = os.path.exists("/.flatpak-info")
 
 
 # ============================================================================
-#  [1] Languages: Arabic, Turkish, Spanish, Russian, English.   tr("key", args...) -> text
+#  [1] Languages: 18 Sadeem OS languages.   tr("key", args...) -> text
 #      A value that is a list is a set of plural forms:
 #        Arabic: zero, one, two, few (3-10), many (11-99), other  |  Russian: one, few, many  |  the rest: one, other
-#      The texts themselves live in the p01_i18n_<code>.py parts that follow this one.
+#      The extra 13 languages live in rumman_i18n.py alongside this file.
 # ============================================================================
-SUPPORTED_LANGS = ("ar", "tr", "es", "ru", "en")
+SUPPORTED_LANGS = (
+    "en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it",
+    "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk",
+)
+RTL_LANGS = frozenset({"ar", "ur", "fa", "ps", "he", "prs"})
+LANG_ALIASES = {
+    "prs": "fa",
+    "fa_af": "fa",
+}
 LANG = "en"
 STRINGS = {}
 
@@ -177,6 +185,8 @@ def _plural_index(lang, n):
         if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
             return 1
         return 2
+    if lang == "fr":
+        return 0 if n <= 1 else 1
     return 0 if n == 1 else 1
 
 
@@ -191,7 +201,7 @@ def tr(key, *args):
             idx = len(val) - 1
         val = val[min(idx, len(val) - 1)]
     if args:
-        if LANG == "ar":     # keep file names, sizes... readable inside right-to-left text
+        if is_rtl():     # keep file names, sizes... readable inside right-to-left text
             args = tuple(("⁨%s⁩" % a) if (isinstance(a, str) and a) else a for a in args)
         try:
             return val.format(*args)
@@ -201,8 +211,18 @@ def tr(key, *args):
 
 
 def ltr(s):
-    """Wrap a Latin / number fragment so it keeps its own direction inside Arabic text."""
-    return ("⁨%s⁩" % s) if (LANG == "ar" and s) else s
+    """Wrap a Latin / number fragment so it keeps its own direction inside RTL text."""
+    return ("⁨%s⁩" % s) if (is_rtl() and s) else s
+
+
+def _normalize_lang_code(raw):
+    clean = (raw or "").split(".")[0].split("@")[0].replace("-", "_").strip().lower()
+    if not clean:
+        return ""
+    if clean in LANG_ALIASES:
+        return LANG_ALIASES[clean]
+    base = clean.split("_")[0]
+    return LANG_ALIASES.get(base, base)
 
 
 def detect_language():
@@ -217,7 +237,7 @@ def detect_language():
     except Exception:
         pass
     for n in names:
-        code = n.split(".")[0].split("@")[0].replace("-", "_").split("_")[0].lower()
+        code = _normalize_lang_code(n)
         if code in SUPPORTED_LANGS:
             return code
     return "en"
@@ -225,11 +245,16 @@ def detect_language():
 
 def set_language(code):
     global LANG
-    LANG = detect_language() if code == "auto" else (code if code in SUPPORTED_LANGS else "en")
+    if code == "auto":
+        LANG = detect_language()
+    else:
+        mapped = _normalize_lang_code(code)
+        LANG = mapped if mapped in SUPPORTED_LANGS else "en"
 
 
-def is_rtl():
-    return LANG == "ar"
+def is_rtl(code=None):
+    target = LANG if code is None else (code or "").split(".")[0].split("@")[0].replace("-", "_").split("_")[0].lower()
+    return target in RTL_LANGS
 
 
 # ---- العربية -------------------------------------------------------------------------------------------------------
@@ -1140,7 +1165,20 @@ META = {
         "keywords": ["конвертер", "сжатие", "изображение", "видео", "звук", "pdf"],
     },
 }
-META_ORDER = ["en", "ar", "tr", "es", "ru"]
+META_ORDER = [
+    "en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it",
+    "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk",
+]
+
+try:
+    _here_dir = os.path.dirname(os.path.abspath(__file__))
+    if _here_dir not in sys.path:
+        sys.path.insert(0, _here_dir)
+    from rumman_i18n import EXTRA_STRINGS as _EXTRA_STRINGS, EXTRA_META as _EXTRA_META
+    STRINGS.update(_EXTRA_STRINGS)
+    META.update(_EXTRA_META)
+except Exception as _i18n_err:  # pragma: no cover
+    sys.stderr.write("rumman: warning: could not load rumman_i18n.py: %s\n" % _i18n_err)
 
 
 # ============================================================================
@@ -2826,7 +2864,7 @@ def _zip_name(zi):
             return raw.decode("utf-8")
         except UnicodeDecodeError:
             pass
-        if LANG == "ar":
+        if LANG in ("ar", "fa", "ur", "ps"):
             try:
                 return raw.decode("cp1256")
             except UnicodeDecodeError:
@@ -3017,7 +3055,7 @@ _OFFICE_FILTER = {"PDF": "pdf", "DOCX": "docx", "ODT": "odt", "TXT": "txt:Text (
 def read_text(path):
     with open(path, "rb") as f:
         raw = f.read()
-    for enc in ("utf-8-sig",) + (("cp1256",) if LANG == "ar" else ()) + ("cp1252",):
+    for enc in ("utf-8-sig",) + (("cp1256",) if LANG in ("ar", "fa", "ur", "ps") else ()) + ("cp1252",):
         try:
             return raw.decode(enc)
         except UnicodeDecodeError:
@@ -3749,7 +3787,7 @@ def read_html(path):
         m = re.search(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([A-Za-z0-9_\-:.]+)", raw[:8192], re.I)
         if m:
             tries.append(m.group(1).decode("ascii", "ignore"))
-    tries += ["utf-8"] + (["cp1256"] if LANG == "ar" else []) + ["cp1252"]
+    tries += ["utf-8"] + (["cp1256"] if LANG in ("ar", "fa", "ur", "ps") else []) + ["cp1252"]
     for enc in tries:
         try:
             codecs.lookup(enc)
@@ -6392,7 +6430,26 @@ def _button(text, css, cb):
 
 STATUS_W = 600
 STATUS_ROOM = 100          # px that the window leaves free on the smallest screen: the desktop's bar, the title bar, and a little more
-LANGUAGE_NAMES = (("ar", "العربية"), ("tr", "Türkçe"), ("es", "Español"), ("ru", "Русский"), ("en", "English"))
+LANGUAGE_NAMES = (
+    ("en", "English"),
+    ("ar", "العربية"),
+    ("fr", "Français"),
+    ("es", "Español"),
+    ("de", "Deutsch"),
+    ("tr", "Türkçe"),
+    ("ru", "Русский"),
+    ("pt", "Português"),
+    ("it", "Italiano"),
+    ("zh", "中文"),
+    ("hi", "हिन्दी"),
+    ("ur", "اردو"),
+    ("ms", "Bahasa Melayu"),
+    ("id", "Bahasa Indonesia"),
+    ("fa", "فارسی / دری"),
+    ("ps", "پښتو"),
+    ("uz", "Oʻzbekcha"),
+    ("tk", "Türkmençe"),
+)
 
 
 class StatusWindow(Gtk.ApplicationWindow):
@@ -10566,22 +10623,23 @@ def install_paths():
 
 
 def desktop_entry_text(exec_path):
-    """The launcher entry: the name, the kind of program and the tagline, each in the five languages."""
+    """The launcher entry: the name, the kind of program and the tagline, in all supported languages."""
     esc = lambda x: '"%s"' % x.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+    dcode = lambda c: "zh_CN" if c == "zh" else c
     out = ["[Desktop Entry]", "Type=Application", "Name=Rumman"]
     for code in META_ORDER[1:]:
-        out.append("Name[%s]=%s" % (code, META[code]["name"]))
+        out.append("Name[%s]=%s" % (dcode(code), META[code]["name"]))
     out.append("GenericName=%s" % META["en"]["generic"])
     for code in META_ORDER[1:]:
-        out.append("GenericName[%s]=%s" % (code, META[code]["generic"]))
+        out.append("GenericName[%s]=%s" % (dcode(code), META[code]["generic"]))
     out.append("Comment=%s" % STRINGS["en"]["tagline"])
     for code in META_ORDER[1:]:
-        out.append("Comment[%s]=%s" % (code, STRINGS[code]["tagline"]))
+        out.append("Comment[%s]=%s" % (dcode(code), STRINGS[code]["tagline"]))
     out += ["Exec=%s %%F" % esc(exec_path), "Icon=%s" % APP_ID, "Terminal=false", "StartupNotify=true",
             "StartupWMClass=%s" % APP_ID, "Categories=Utility;AudioVideo;Graphics;",
             "Keywords=convert;compress;zip;image;video;audio;pdf;"]
     for code in META_ORDER[1:]:
-        out.append("Keywords[%s]=%s;" % (code, ";".join(META[code]["keywords"])))
+        out.append("Keywords[%s]=%s;" % (dcode(code), ";".join(META[code]["keywords"])))
     return "\n".join(out) + "\n"
 
 
@@ -10946,6 +11004,10 @@ def install_all():
             os.makedirs(d, exist_ok=True)
         if os.path.abspath(p["app"]) != here:
             shutil.copy2(here, p["app"])
+        i18n_src = os.path.join(os.path.dirname(here), "rumman_i18n.py")
+        i18n_dst = os.path.join(os.path.dirname(p["app"]), "rumman_i18n.py")
+        if os.path.isfile(i18n_src) and os.path.abspath(i18n_dst) != os.path.abspath(i18n_src):
+            shutil.copy2(i18n_src, i18n_dst)
         with open(p["launcher"], "w", encoding="utf-8") as f:
             f.write(launcher_text(sys.executable or "python3", p["app"]))
         os.chmod(p["launcher"], 0o755)
