@@ -5747,11 +5747,11 @@ window.rumman-status *:drop(active), window.rumman-status:drop(active) {
 window.rumman-wheel, window.rumman-wheel.background, window.rumman-wheel.csd, window.rumman-wheel.solid-csd {
     background: transparent; background-color: transparent; box-shadow: none; border: none; border-radius: 0;
 }
-window.rumman-wheel.opaque, window.rumman-wheel.opaque.background { background: #3F0F23; background-color: #3F0F23; }
-/* the edge strip: a thin burgundy line on the screen edge; lighter while a file is held on it */
+window.rumman-wheel.opaque, window.rumman-wheel.opaque.background { background: @window_bg_color; background-color: @window_bg_color; }
+/* the edge strip: a thin accent line on the screen edge; brighter while a file is held on it */
 .rumman-stage { background-color: transparent; }
-.rumman-stage.strip { background-color: rgba(122, 31, 63, 0.92); }
-.rumman-stage.strip.hot { background-color: #C23A68; }
+.rumman-stage.strip { background-color: alpha(@accent_bg_color, 0.92); }
+.rumman-stage.strip.hot { background-color: shade(@accent_bg_color, 1.2); }
 .rumman-stage.strip.edge-right { border-radius: 3px 0 0 3px; }
 .rumman-stage.strip.edge-left { border-radius: 0 3px 3px 0; }
 .rumman-stage.strip.edge-top { border-radius: 0 0 3px 3px; }
@@ -5761,21 +5761,21 @@ window.rumman-options, window.rumman-options.background, window.rumman-options.c
     background: transparent; background-color: transparent; box-shadow: none; border: none; border-radius: 0;
     font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cantarell", sans-serif;
 }
-window.rumman-options.opaque, window.rumman-options.opaque.background { background: #3F0F23; background-color: #3F0F23; }
-window.rumman-options .rcard { background: @window_bg_color; color: @window_fg_color; border-radius: 22px; margin: 32px;
+window.rumman-options.opaque, window.rumman-options.opaque.background { background: @window_bg_color; background-color: @window_bg_color; }
+window.rumman-options .rcard { background: @window_bg_color; color: @window_fg_color; border-radius: 14px; margin: 24px;
                                border: 1px solid alpha(@window_fg_color, 0.16); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42); }
-window.rumman-options.opaque .rcard { margin: 6px; border-radius: 16px; border: 2px solid #C9CDD3; box-shadow: none; }
+window.rumman-options.opaque .rcard { margin: 6px; border-radius: 14px; border: 1px solid alpha(@window_fg_color, 0.18); box-shadow: none; }
 /* the head: a picture of the file, its name, what is being done */
-window.rumman-options .rhead { background-image: linear-gradient(135deg, #7A1F3F, #3F0F23); border-radius: 21px 21px 0 0;
+window.rumman-options .rhead { background: @accent_bg_color; border-radius: 14px 14px 0 0;
                                padding: 16px 22px; }
-window.rumman-options.opaque .rhead { border-radius: 13px 13px 0 0; }
+window.rumman-options.opaque .rhead { border-radius: 14px 14px 0 0; }
 window.rumman-options.compact .rhead { padding: 10px 22px; }
-window.rumman-options .rthumb { background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(201, 205, 211, 0.55); border-radius: 13px; }
-window.rumman-options .rthumb picture, window.rumman-options .rthumb drawingarea { border-radius: 12px; }
-window.rumman-options .rthumbt { color: #F5F6F8; font-size: 13px; font-weight: 700; line-height: 16px; }
-window.rumman-options .rname { color: #F5F6F8; font-size: 18px; font-weight: 700; line-height: 24px; }
-window.rumman-options .rsub { color: #C9CDD3; font-size: 13px; line-height: 18px; }
-window.rumman-options .rbadge { background: #F5F6F8; color: #3F0F23; border-radius: 99px; padding: 5px 14px;
+window.rumman-options .rthumb { background: alpha(@accent_fg_color, 0.14); border: 1px solid alpha(@accent_fg_color, 0.40); border-radius: 10px; }
+window.rumman-options .rthumb picture, window.rumman-options .rthumb drawingarea { border-radius: 10px; }
+window.rumman-options .rthumbt { color: @accent_fg_color; font-size: 13px; font-weight: 700; line-height: 16px; }
+window.rumman-options .rname { color: @accent_fg_color; font-size: 18px; font-weight: 700; line-height: 24px; }
+window.rumman-options .rsub { color: alpha(@accent_fg_color, 0.82); font-size: 13px; line-height: 18px; }
+window.rumman-options .rbadge { background: @accent_fg_color; color: @accent_bg_color; border-radius: 6px; padding: 4px 12px;
                                 font-size: 13px; font-weight: 700; line-height: 18px; }
 /* the body */
 window.rumman-options .rbody { padding: 16px 24px 4px 24px; }
@@ -5787,125 +5787,125 @@ window.rumman-options .rdesc { color: alpha(@window_fg_color, 0.68); font-size: 
 window.rumman-options .rsw { font-size: 13px; font-weight: 600; color: @window_fg_color; line-height: 18px; }
 window.rumman-options .rline { background: alpha(@window_fg_color, 0.14); min-height: 1px; }
 /* the compression level: one bar split into buttons */
-window.rumman-options .seg { background: alpha(@window_fg_color, 0.08); border-radius: 13px; padding: 3px; }
+window.rumman-options .seg { background: alpha(@window_fg_color, 0.08); border-radius: 10px; padding: 3px; }
 window.rumman-options .seg button.segbtn { background: transparent; background-image: none; border: none; box-shadow: none;
                                            text-shadow: none; color: @window_fg_color; font-weight: 600; font-size: 14px;
-                                           min-height: 22px; padding: 6px 4px; border-radius: 10px; outline: none; line-height: 20px; }
+                                           min-height: 22px; padding: 6px 4px; border-radius: 6px; outline: none; line-height: 20px; }
 window.rumman-options .seg button.segbtn:hover { background: alpha(@window_fg_color, 0.12); }
 window.rumman-options .seg button.segbtn:checked { background: @accent_bg_color; color: @accent_fg_color; }
 /* the other choices: separate rounded buttons */
 window.rumman-options .pills button.pill { background: transparent; background-image: none; border: 1px solid alpha(@window_fg_color, 0.18); box-shadow: none;
                                            text-shadow: none; color: @window_fg_color; font-weight: 600; font-size: 13px;
-                                           min-height: 18px; padding: 5px 4px; border-radius: 99px; outline: none; line-height: 18px; }
+                                           min-height: 18px; padding: 5px 4px; border-radius: 10px; outline: none; line-height: 18px; }
 window.rumman-options .pills button.pill:hover { background: alpha(@window_fg_color, 0.10); }
 window.rumman-options .pills button.pill:checked { background: @accent_bg_color; border-color: @accent_bg_color; color: @accent_fg_color; }
 /* a switch with its name and one line of explanation */
 window.rumman-options .rtile { background: alpha(@window_fg_color, 0.05); border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 14px; padding: 8px 14px; }
 window.rumman-options .rtile.short { padding: 8px 12px; }
-window.rumman-options .rtile:hover { border-color: #B98CA0; }
+window.rumman-options .rtile:hover { border-color: alpha(@accent_bg_color, 0.45); }
 window.rumman-options.compact .rtile { padding: 6px 12px; }
-window.rumman-options switch { background: #C9CDD3; background-image: none; border: none; box-shadow: none; }
-window.rumman-options switch:checked { background: #7A1F3F; }
-window.rumman-options switch slider { background: #F5F6F8; background-image: none; border: none; box-shadow: none; }
+window.rumman-options switch { background: alpha(@window_fg_color, 0.22); background-image: none; border: none; box-shadow: none; }
+window.rumman-options switch:checked { background: @accent_bg_color; }
+window.rumman-options switch slider { background: @window_bg_color; background-image: none; border: none; box-shadow: none; }
 /* the foot */
 window.rumman-options .rfoot { padding: 10px 24px 18px 24px; }
 window.rumman-options.compact .rfoot { padding: 6px 24px 12px 24px; }
-window.rumman-options .rnote { color: #5E6470; font-size: 12px; line-height: 17px; }
-window.rumman-options .rwarn { color: #B3263A; font-size: 12px; font-weight: 600; line-height: 17px; }
+window.rumman-options .rnote { color: alpha(@window_fg_color, 0.68); font-size: 12px; line-height: 17px; }
+window.rumman-options .rwarn { color: @error_color; font-size: 12px; font-weight: 600; line-height: 17px; }
 window.rumman-options button.rbtn { box-shadow: none; text-shadow: none; font-weight: 700; font-size: 14px; min-height: 22px;
-                                    padding: 8px 18px; border-radius: 13px; line-height: 20px; }
-window.rumman-options button.rbtn.big { font-size: 16px; min-height: 26px; padding: 11px 22px; border-radius: 14px; line-height: 22px; }
+                                    padding: 8px 18px; border-radius: 10px; line-height: 20px; }
+window.rumman-options button.rbtn.big { font-size: 16px; min-height: 26px; padding: 11px 22px; border-radius: 10px; line-height: 22px; }
 window.rumman-options.compact button.rbtn.big { min-height: 24px; padding: 8px 22px; }
 window.rumman-options button.rbtn.small { padding: 2px 12px; min-height: 0; font-size: 12px; line-height: 17px; }
-window.rumman-options button.rbtn.primary { background: #7A1F3F; background-image: none; color: #F5F6F8; border: 1.5px solid #7A1F3F; }
-window.rumman-options button.rbtn.primary:hover { background: #8B2748; border-color: #8B2748; }
-window.rumman-options button.rbtn.primary:disabled { background: #C9CDD3; border-color: #C9CDD3; color: #7C828D; }
-window.rumman-options button.rbtn.ghost { background: transparent; background-image: none; color: #7A1F3F; border: 1.5px solid #C9CDD3; }
-window.rumman-options button.rbtn.ghost:hover { background: #E4E6EA; }
+window.rumman-options button.rbtn.primary { background: @accent_bg_color; background-image: none; color: @accent_fg_color; border: 1.5px solid @accent_bg_color; }
+window.rumman-options button.rbtn.primary:hover { background: shade(@accent_bg_color, 1.1); border-color: shade(@accent_bg_color, 1.1); }
+window.rumman-options button.rbtn.primary:disabled { background: alpha(@window_fg_color, 0.14); border-color: transparent; color: alpha(@window_fg_color, 0.42); }
+window.rumman-options button.rbtn.ghost { background: transparent; background-image: none; color: @accent_color; border: 1.5px solid alpha(@window_fg_color, 0.22); }
+window.rumman-options button.rbtn.ghost:hover { background: alpha(@window_fg_color, 0.08); }
 window.rumman-options button.rclose { background: transparent; background-image: none; border: none; box-shadow: none;
-                                      color: #C9CDD3; min-width: 28px; min-height: 28px; padding: 0; border-radius: 99px; }
-window.rumman-options button.rclose:hover { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; }
+                                      color: alpha(@accent_fg_color, 0.80); min-width: 28px; min-height: 28px; padding: 0; border-radius: 10px; }
+window.rumman-options button.rclose:hover { background: rgba(255, 255, 255, 0.16); color: @accent_fg_color; }
 /* the progress and the result */
 window.rumman-options .rprog { padding: 20px 24px 22px 24px; }
-window.rumman-options progressbar trough { background: #DADDE2; border: none; min-height: 8px; border-radius: 99px; }
-window.rumman-options progressbar progress { background: #7A1F3F; border: none; min-height: 8px; border-radius: 99px; }
-window.rumman-options .rrow { font-size: 12px; color: #24151B; font-weight: 600; line-height: 17px; }
-window.rumman-options .rdone { font-size: 12px; color: #2F7D5B; font-weight: 600; line-height: 17px; }
-window.rumman-options .rrowerr { font-size: 12px; color: #B3263A; font-weight: 600; line-height: 17px; }
-window.rumman-options .rstop { font-size: 12px; color: #7C828D; font-weight: 600; line-height: 17px; }
+window.rumman-options progressbar trough { background: alpha(@window_fg_color, 0.14); border: none; min-height: 8px; border-radius: 6px; }
+window.rumman-options progressbar progress { background: @accent_bg_color; border: none; min-height: 8px; border-radius: 6px; }
+window.rumman-options .rrow { font-size: 12px; color: @window_fg_color; font-weight: 600; line-height: 17px; }
+window.rumman-options .rdone { font-size: 12px; color: @success_color; font-weight: 600; line-height: 17px; }
+window.rumman-options .rrowerr { font-size: 12px; color: @error_color; font-weight: 600; line-height: 17px; }
+window.rumman-options .rstop { font-size: 12px; color: alpha(@window_fg_color, 0.55); font-weight: 600; line-height: 17px; }
 window.rumman-options label.rerror { font-weight: 600; }
-window.rumman-options button.rx { background: transparent; background-image: none; border: none; box-shadow: none; color: #7C828D;
-                                  min-width: 22px; min-height: 22px; padding: 0; border-radius: 99px; font-size: 12px; line-height: 17px; }
-window.rumman-options button.rx:hover { background: #E4E6EA; color: #B3263A; }
-window.rumman-options .rresult { font-size: 15px; font-weight: 700; color: #7A1F3F; line-height: 21px; }
-window.rumman-options .rerror { font-size: 14px; font-weight: 600; color: #B3263A; line-height: 20px; }
+window.rumman-options button.rx { background: transparent; background-image: none; border: none; box-shadow: none; color: alpha(@window_fg_color, 0.60);
+                                  min-width: 22px; min-height: 22px; padding: 0; border-radius: 6px; font-size: 12px; line-height: 17px; }
+window.rumman-options button.rx:hover { background: alpha(@window_fg_color, 0.10); color: @error_color; }
+window.rumman-options .rresult { font-size: 15px; font-weight: 700; color: @accent_color; line-height: 21px; }
+window.rumman-options .rerror { font-size: 14px; font-weight: 600; color: @error_color; line-height: 20px; }
 
 window.rumman-status, window.rumman-status.background {
     background: @window_bg_color; color: @window_fg_color;
     font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cantarell", sans-serif;
 }
-window.rumman-status .head { background-image: linear-gradient(135deg, #7A1F3F, #3F0F23); padding: 24px 30px; }
+window.rumman-status .head { background: @accent_bg_color; padding: 20px 24px; }
 window.rumman-status .name { font-family: "Reem Kufi", "IBM Plex Sans Arabic", "Noto Sans Arabic", sans-serif;
-                             font-size: 42px; font-weight: 700; color: #F5F6F8; }
-window.rumman-status .tag { color: #C9CDD3; font-size: 15px; font-weight: 600; }
-window.rumman-status .body { padding: 22px 30px 6px 30px; }
-window.rumman-status .actions { padding: 6px 30px 0 30px; }
+                             font-size: 36px; font-weight: 700; color: @accent_fg_color; }
+window.rumman-status .tag { color: alpha(@accent_fg_color, 0.82); font-size: 14px; font-weight: 600; }
+window.rumman-status .body { padding: 18px 24px 6px 24px; }
+window.rumman-status .actions { padding: 6px 24px 0 24px; }
 window.rumman-status .h { color: @accent_color; font-size: 16px; font-weight: 700; }
-window.rumman-status .stepn { background: @accent_bg_color; color: @accent_fg_color; border-radius: 99px;
+window.rumman-status .stepn { background: @accent_bg_color; color: @accent_fg_color; border-radius: 6px;
                               min-width: 26px; min-height: 26px; font-weight: 700; font-size: 13px; }
 window.rumman-status .stept { font-size: 14px; color: @window_fg_color; }
 window.rumman-status .card { background: alpha(@window_fg_color, 0.07); border-radius: 14px; padding: 14px 16px; }
 window.rumman-status .cardt { font-size: 14px; color: @window_fg_color; }
-window.rumman-status .dot { border-radius: 99px; min-width: 12px; min-height: 12px; }
-window.rumman-status .dot.ok { background: #2F7D5B; }
-window.rumman-status .dot.warn { background: #D9A85B; }
-window.rumman-status .dot.bad { background: #B3263A; }
-window.rumman-status .muted { color: #5E6470; font-size: 12px; }
-window.rumman-status .toast { color: #7A1F3F; font-size: 13px; font-weight: 600; }
+window.rumman-status .dot { border-radius: 6px; min-width: 12px; min-height: 12px; }
+window.rumman-status .dot.ok { background: @success_color; }
+window.rumman-status .dot.warn { background: @warning_color; }
+window.rumman-status .dot.bad { background: @error_color; }
+window.rumman-status .muted { color: alpha(@window_fg_color, 0.65); font-size: 12px; }
+window.rumman-status .toast { color: @accent_color; font-size: 13px; font-weight: 600; }
 window.rumman-status .pwname { font-family: "Reem Kufi", "IBM Plex Sans Arabic", "Noto Sans Arabic", sans-serif;
-                               font-size: 22px; font-weight: 700; color: #F5F6F8; line-height: 32px; }
-window.rumman-status .pwerr { font-family: monospace; font-size: 12px; color: #3F0F23; line-height: 18px; }
-window.rumman-status .setname { font-size: 14px; font-weight: 700; color: #24151B; }
-window.rumman-status switch { background: #C9CDD3; background-image: none; border: none; box-shadow: none; }
-window.rumman-status switch:checked { background: #7A1F3F; }
-window.rumman-status switch slider { background: #F5F6F8; background-image: none; border: none; box-shadow: none; }
-window.rumman-status dropdown > button { background: rgba(255, 255, 255, 0.14); background-image: none; color: #F5F6F8;
-                                         border: 1px solid rgba(201, 205, 211, 0.55); box-shadow: none; border-radius: 10px;
+                               font-size: 22px; font-weight: 700; color: @accent_fg_color; line-height: 32px; }
+window.rumman-status .pwerr { font-family: monospace; font-size: 12px; color: @window_fg_color; line-height: 18px; }
+window.rumman-status .setname { font-size: 14px; font-weight: 700; color: @window_fg_color; }
+window.rumman-status switch { background: alpha(@window_fg_color, 0.22); background-image: none; border: none; box-shadow: none; }
+window.rumman-status switch:checked { background: @accent_bg_color; }
+window.rumman-status switch slider { background: @window_bg_color; background-image: none; border: none; box-shadow: none; }
+window.rumman-status dropdown > button { background: rgba(255, 255, 255, 0.14); background-image: none; color: @accent_fg_color;
+                                         border: 1px solid rgba(255, 255, 255, 0.35); box-shadow: none; border-radius: 10px;
                                          min-height: 20px; padding: 4px 10px; font-weight: 600; }
 window.rumman-status dropdown > button:hover { background: rgba(255, 255, 255, 0.24); }
 window.rumman-status button { box-shadow: none; text-shadow: none; font-weight: 600; font-size: 14px;
-                              min-height: 22px; padding: 8px 16px; border-radius: 12px; }
-window.rumman-status button.primary { background: #7A1F3F; background-image: none; color: #F5F6F8; border: 1.5px solid #7A1F3F; }
-window.rumman-status button.primary:hover { background: #A3305A; border-color: #A3305A; }
-window.rumman-status button.ghost { background: transparent; background-image: none; color: #7A1F3F; border: 1.5px solid #7A1F3F; }
-window.rumman-status button.ghost:hover { background: #E4E6EA; }
-window.rumman-status button.danger { background: transparent; background-image: none; color: #B3263A; border: 1.5px solid transparent; }
-window.rumman-status button.danger:hover { background: #E4E6EA; }
+                              min-height: 22px; padding: 8px 16px; border-radius: 10px; }
+window.rumman-status button.primary { background: @accent_bg_color; background-image: none; color: @accent_fg_color; border: 1.5px solid @accent_bg_color; }
+window.rumman-status button.primary:hover { background: shade(@accent_bg_color, 1.1); border-color: shade(@accent_bg_color, 1.1); }
+window.rumman-status button.ghost { background: transparent; background-image: none; color: @accent_color; border: 1.5px solid @accent_color; }
+window.rumman-status button.ghost:hover { background: alpha(@window_fg_color, 0.08); }
+window.rumman-status button.danger { background: transparent; background-image: none; color: @error_color; border: 1.5px solid transparent; }
+window.rumman-status button.danger:hover { background: alpha(@window_fg_color, 0.08); }
 
 window.rumman-settings, window.rumman-settings.background {
-    background: #F5F6F8; color: #24151B;
+    background: @window_bg_color; color: @window_fg_color;
     font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cantarell", sans-serif;
 }
-window.rumman-settings .head { background-image: linear-gradient(135deg, #7A1F3F, #3F0F23); padding: 16px 26px; }
-window.rumman-settings .stitle { color: #F5F6F8; font-size: 22px; font-weight: 700; }
-window.rumman-settings .body { padding: 18px 26px 6px 26px; }
-window.rumman-settings .card { background: #E4E6EA; border-radius: 14px; padding: 14px 16px; }
-window.rumman-settings .h { color: #7A1F3F; font-size: 15px; font-weight: 700; }
-window.rumman-settings .setname { font-size: 14px; font-weight: 700; color: #24151B; }
-window.rumman-settings .muted { color: #5E6470; font-size: 12px; }
-window.rumman-settings .pathl { color: #5E6470; font-size: 12px; }
-window.rumman-settings switch { background: #C9CDD3; background-image: none; border: none; box-shadow: none; }
-window.rumman-settings switch:checked { background: #7A1F3F; }
-window.rumman-settings switch slider { background: #F5F6F8; background-image: none; border: none; box-shadow: none; }
-window.rumman-settings dropdown > button { background: #F5F6F8; background-image: none; color: #24151B; border: 1px solid #C9CDD3;
+window.rumman-settings .head { background: @accent_bg_color; padding: 14px 24px; }
+window.rumman-settings .stitle { color: @accent_fg_color; font-size: 20px; font-weight: 700; }
+window.rumman-settings .body { padding: 16px 24px 6px 24px; }
+window.rumman-settings .card { background: alpha(@window_fg_color, 0.07); border-radius: 14px; padding: 14px 16px; }
+window.rumman-settings .h { color: @accent_color; font-size: 15px; font-weight: 700; }
+window.rumman-settings .setname { font-size: 14px; font-weight: 700; color: @window_fg_color; }
+window.rumman-settings .muted { color: alpha(@window_fg_color, 0.65); font-size: 12px; }
+window.rumman-settings .pathl { color: alpha(@window_fg_color, 0.65); font-size: 12px; }
+window.rumman-settings switch { background: alpha(@window_fg_color, 0.22); background-image: none; border: none; box-shadow: none; }
+window.rumman-settings switch:checked { background: @accent_bg_color; }
+window.rumman-settings switch slider { background: @window_bg_color; background-image: none; border: none; box-shadow: none; }
+window.rumman-settings dropdown > button { background: alpha(@window_fg_color, 0.06); background-image: none; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.18);
                                            box-shadow: none; border-radius: 10px; min-height: 20px; padding: 4px 10px; font-weight: 600; }
-window.rumman-settings dropdown > button:hover { background: #FFFFFF; }
+window.rumman-settings dropdown > button:hover { background: alpha(@window_fg_color, 0.12); }
 window.rumman-settings button { box-shadow: none; text-shadow: none; font-weight: 600; font-size: 14px;
-                                min-height: 22px; padding: 6px 14px; border-radius: 12px; }
-window.rumman-settings button.primary { background: #7A1F3F; background-image: none; color: #F5F6F8; border: 1.5px solid #7A1F3F; }
-window.rumman-settings button.primary:hover { background: #A3305A; border-color: #A3305A; }
-window.rumman-settings button.ghost { background: transparent; background-image: none; color: #7A1F3F; border: 1.5px solid #7A1F3F; }
-window.rumman-settings button.ghost:hover { background: #F5F6F8; }
+                                min-height: 22px; padding: 6px 14px; border-radius: 10px; }
+window.rumman-settings button.primary { background: @accent_bg_color; background-image: none; color: @accent_fg_color; border: 1.5px solid @accent_bg_color; }
+window.rumman-settings button.primary:hover { background: shade(@accent_bg_color, 1.1); border-color: shade(@accent_bg_color, 1.1); }
+window.rumman-settings button.ghost { background: transparent; background-image: none; color: @accent_color; border: 1.5px solid @accent_color; }
+window.rumman-settings button.ghost:hover { background: alpha(@window_fg_color, 0.08); }
 """
 
 
@@ -5926,6 +5926,13 @@ def install_css():
     display = Gdk.Display.get_default()
     if display is None:
         return
+    if os.path.isfile("/usr/share/sadeem-ui/sadeem-ui.css"):
+        try:
+            base = Gtk.CssProvider()
+            base.load_from_path("/usr/share/sadeem-ui/sadeem-ui.css")
+            Gtk.StyleContext.add_provider_for_display(display, base, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION - 1)
+        except Exception:
+            pass
     prov = Gtk.CssProvider()
     load_css(prov, APP_CSS)
     Gtk.StyleContext.add_provider_for_display(display, prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -6488,6 +6495,7 @@ class StatusWindow(Gtk.ApplicationWindow):
         self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)      # and the buttons below stay in view
         self._scroll.set_overlay_scrolling(True)
         self._scroll.set_propagate_natural_height(True)
+        self._scroll.set_max_content_height(380)
         self._scroll.set_child(body)
         root.append(self._scroll)
         self.how = Gtk.Expander()                    # the four steps: open when the screen has room, folded when it has not
@@ -8499,7 +8507,7 @@ class EdgeWheelWindow(WheelWindow):
 #  [9f] The settings page: where results go, what happens to the original, the compression the options page starts at,
 #       the tools' starting choices, and what happens when a run is over. Every change is stored at once.
 # ============================================================================
-SETTINGS_W, SETTINGS_H = 560, 720
+SETTINGS_W, SETTINGS_H = 560, 560
 LEVEL_CODES = ("auto",) + LEVELS
 
 
