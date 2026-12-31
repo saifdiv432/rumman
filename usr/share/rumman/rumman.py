@@ -5762,8 +5762,8 @@ window.rumman-options, window.rumman-options.background, window.rumman-options.c
     font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cantarell", sans-serif;
 }
 window.rumman-options.opaque, window.rumman-options.opaque.background { background: #3F0F23; background-color: #3F0F23; }
-window.rumman-options .rcard { background: #F5F6F8; color: #24151B; border-radius: 22px; margin: 32px;
-                               border: 1px solid #C9CDD3; box-shadow: 0 18px 48px rgba(63, 15, 35, 0.42); }
+window.rumman-options .rcard { background: @window_bg_color; color: @window_fg_color; border-radius: 22px; margin: 32px;
+                               border: 1px solid alpha(@window_fg_color, 0.16); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42); }
 window.rumman-options.opaque .rcard { margin: 6px; border-radius: 16px; border: 2px solid #C9CDD3; box-shadow: none; }
 /* the head: a picture of the file, its name, what is being done */
 window.rumman-options .rhead { background-image: linear-gradient(135deg, #7A1F3F, #3F0F23); border-radius: 21px 21px 0 0;
@@ -5780,27 +5780,27 @@ window.rumman-options .rbadge { background: #F5F6F8; color: #3F0F23; border-radi
 /* the body */
 window.rumman-options .rbody { padding: 16px 24px 4px 24px; }
 window.rumman-options.compact .rbody { padding: 10px 24px 2px 24px; }
-window.rumman-options .rlabel { color: #3F0F23; font-size: 14px; font-weight: 700; line-height: 20px; }
-window.rumman-options .rsec { color: #7A1F3F; font-size: 13px; font-weight: 700; line-height: 18px; }
-window.rumman-options .rhint { color: #5E6470; font-size: 12px; line-height: 17px; }
-window.rumman-options .rdesc { color: #5E6470; font-size: 12px; line-height: 17px; }
-window.rumman-options .rsw { font-size: 13px; font-weight: 600; color: #24151B; line-height: 18px; }
-window.rumman-options .rline { background: #DADDE2; min-height: 1px; }
+window.rumman-options .rlabel { color: @window_fg_color; font-size: 14px; font-weight: 700; line-height: 20px; }
+window.rumman-options .rsec { color: @accent_color; font-size: 13px; font-weight: 700; line-height: 18px; }
+window.rumman-options .rhint { color: alpha(@window_fg_color, 0.68); font-size: 12px; line-height: 17px; }
+window.rumman-options .rdesc { color: alpha(@window_fg_color, 0.68); font-size: 12px; line-height: 17px; }
+window.rumman-options .rsw { font-size: 13px; font-weight: 600; color: @window_fg_color; line-height: 18px; }
+window.rumman-options .rline { background: alpha(@window_fg_color, 0.14); min-height: 1px; }
 /* the compression level: one bar split into buttons */
-window.rumman-options .seg { background: #E4E6EA; border-radius: 13px; padding: 3px; }
+window.rumman-options .seg { background: alpha(@window_fg_color, 0.08); border-radius: 13px; padding: 3px; }
 window.rumman-options .seg button.segbtn { background: transparent; background-image: none; border: none; box-shadow: none;
-                                           text-shadow: none; color: #3F0F23; font-weight: 600; font-size: 14px;
+                                           text-shadow: none; color: @window_fg_color; font-weight: 600; font-size: 14px;
                                            min-height: 22px; padding: 6px 4px; border-radius: 10px; outline: none; line-height: 20px; }
-window.rumman-options .seg button.segbtn:hover { background: #D5D8DE; }
-window.rumman-options .seg button.segbtn:checked { background: #7A1F3F; color: #F5F6F8; }
+window.rumman-options .seg button.segbtn:hover { background: alpha(@window_fg_color, 0.12); }
+window.rumman-options .seg button.segbtn:checked { background: @accent_bg_color; color: @accent_fg_color; }
 /* the other choices: separate rounded buttons */
-window.rumman-options .pills button.pill { background: transparent; background-image: none; border: 1px solid #C9CDD3; box-shadow: none;
-                                           text-shadow: none; color: #24151B; font-weight: 600; font-size: 13px;
+window.rumman-options .pills button.pill { background: transparent; background-image: none; border: 1px solid alpha(@window_fg_color, 0.18); box-shadow: none;
+                                           text-shadow: none; color: @window_fg_color; font-weight: 600; font-size: 13px;
                                            min-height: 18px; padding: 5px 4px; border-radius: 99px; outline: none; line-height: 18px; }
-window.rumman-options .pills button.pill:hover { background: #E4E6EA; }
-window.rumman-options .pills button.pill:checked { background: #7A1F3F; border-color: #7A1F3F; color: #F5F6F8; }
+window.rumman-options .pills button.pill:hover { background: alpha(@window_fg_color, 0.10); }
+window.rumman-options .pills button.pill:checked { background: @accent_bg_color; border-color: @accent_bg_color; color: @accent_fg_color; }
 /* a switch with its name and one line of explanation */
-window.rumman-options .rtile { background: #FFFFFF; border: 1px solid #DADDE2; border-radius: 14px; padding: 8px 14px; }
+window.rumman-options .rtile { background: alpha(@window_fg_color, 0.05); border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 14px; padding: 8px 14px; }
 window.rumman-options .rtile.short { padding: 8px 12px; }
 window.rumman-options .rtile:hover { border-color: #B98CA0; }
 window.rumman-options.compact .rtile { padding: 6px 12px; }
@@ -5841,7 +5841,7 @@ window.rumman-options .rresult { font-size: 15px; font-weight: 700; color: #7A1F
 window.rumman-options .rerror { font-size: 14px; font-weight: 600; color: #B3263A; line-height: 20px; }
 
 window.rumman-status, window.rumman-status.background {
-    background: #F5F6F8; color: #24151B;
+    background: @window_bg_color; color: @window_fg_color;
     font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cantarell", sans-serif;
 }
 window.rumman-status .head { background-image: linear-gradient(135deg, #7A1F3F, #3F0F23); padding: 24px 30px; }
@@ -5850,12 +5850,12 @@ window.rumman-status .name { font-family: "Reem Kufi", "IBM Plex Sans Arabic", "
 window.rumman-status .tag { color: #C9CDD3; font-size: 15px; font-weight: 600; }
 window.rumman-status .body { padding: 22px 30px 6px 30px; }
 window.rumman-status .actions { padding: 6px 30px 0 30px; }
-window.rumman-status .h { color: #7A1F3F; font-size: 16px; font-weight: 700; }
-window.rumman-status .stepn { background: #7A1F3F; color: #F5F6F8; border-radius: 99px;
+window.rumman-status .h { color: @accent_color; font-size: 16px; font-weight: 700; }
+window.rumman-status .stepn { background: @accent_bg_color; color: @accent_fg_color; border-radius: 99px;
                               min-width: 26px; min-height: 26px; font-weight: 700; font-size: 13px; }
-window.rumman-status .stept { font-size: 14px; color: #24151B; }
-window.rumman-status .card { background: #E4E6EA; border-radius: 14px; padding: 14px 16px; }
-window.rumman-status .cardt { font-size: 14px; color: #24151B; }
+window.rumman-status .stept { font-size: 14px; color: @window_fg_color; }
+window.rumman-status .card { background: alpha(@window_fg_color, 0.07); border-radius: 14px; padding: 14px 16px; }
+window.rumman-status .cardt { font-size: 14px; color: @window_fg_color; }
 window.rumman-status .dot { border-radius: 99px; min-width: 12px; min-height: 12px; }
 window.rumman-status .dot.ok { background: #2F7D5B; }
 window.rumman-status .dot.warn { background: #D9A85B; }
@@ -6607,7 +6607,7 @@ class StatusWindow(Gtk.ApplicationWindow):
         self._actions.append(self.toast)
         root.append(self._actions)
 
-        foot = _label("%s · %s %s" % (tr("st_stage"), APP_NAME, APP_VERSION), "muted")
+        foot = _label("%s %s" % (APP_NAME, APP_VERSION), "muted")
         foot.set_margin_top(10)
         foot.set_margin_bottom(16)
         foot.set_margin_start(30)
