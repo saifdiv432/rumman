@@ -1,5 +1,5 @@
 Name:           rumman
-Version:        %{?pkg_version}%{!?pkg_version:1.1.1}
+Version:        %{?pkg_version}%{!?pkg_version:1.1.2}
 Release:        1
 Summary:        Rumman (رُمّان) — Drag. Drop. Done. File Converter & Compressor
 License:        GPL-3.0-or-later
